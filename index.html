@@ -570,8 +570,12 @@ function renderAll(){
       atualizaAuthUI(null);
     }
   } catch (e) {
-    console.warn('Supabase indisponível, modo local:', e);
+    console.warn('Supabase indisponível:', e);
     atualizaAuthUI(null);
+    document.getElementById('auth-status').textContent =
+      'Falha ao carregar a conexão Supabase — verifique sua internet e recarregue a página (Ctrl+F5).';
+    document.getElementById('mode-note').textContent =
+      'Não foi possível iniciar a conexão com o Supabase. Os dados continuam salvos apenas neste dispositivo.';
   }
 })();
 </script>
