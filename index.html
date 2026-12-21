@@ -20,7 +20,7 @@ button:hover{opacity:.85}
 input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;border:1px solid var(--az30);padding:10px 12px;background:#fff;color:var(--az);width:100%}
 .label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.7;display:block;margin-bottom:6px}
 
-/* Layout */
+/* Layout desktop */
 .app{display:flex;min-height:100vh}
 .sidebar{width:230px;background:var(--az);border-right:1px solid var(--az80);padding:28px 18px;display:flex;flex-direction:column;gap:6px;flex-shrink:0}
 .brand{display:flex;align-items:center;gap:10px;margin-bottom:28px;padding:0 6px}
@@ -36,6 +36,9 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
 .page-head{margin-bottom:28px}
 .page-head h1{font-size:34px;font-weight:700}
 .page-head p{opacity:.7;margin-top:6px;font-size:14.5px}
+
+/* Navegação mobile (escondida no desktop) */
+.bottom-nav{display:none}
 
 /* Cards e grids */
 .grid{display:grid;gap:16px}
@@ -53,79 +56,104 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
 .tag.marfim{background:var(--mf);color:var(--az)}
 .tag.az60{background:var(--az60);color:#fff}
 
-/* Lista de tasks */
+/* Lista de tarefas */
 .task{display:flex;align-items:center;gap:12px;padding:13px 16px;background:var(--mf);color:var(--az);border-radius:14px;margin-bottom:8px}
-.task .check{width:22px;height:22px;border-radius:7px;border:2px solid var(--az60);flex-shrink:0;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px;font-weight:700;color:transparent}
+.task .check{width:22px;height:22px;border-radius:7px;border:2px solid var(--az60);flex-shrink:0;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px;font-weight:700;color:transparent;background:transparent;padding:0}
 .task.done .check{background:var(--az);border-color:var(--az);color:var(--mf)}
 .task.done .t-title{text-decoration:line-through;opacity:.5}
-.task .t-title{font-weight:500;font-size:14.5px;flex:1}
+.task .t-title{font-weight:500;font-size:14.5px;flex:1;word-break:break-word}
 .task .t-who{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;background:var(--az10);padding:3px 9px;border-radius:99px;white-space:nowrap}
+
+/* Estado vazio */
+.empty{padding:24px;text-align:center;opacity:.65;font-size:14.5px;border:1px dashed var(--az60);border-radius:14px}
 
 /* Calendário pauta */
 .week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
-.day{background:var(--az80);border-radius:14px;padding:12px 10px;min-height:130px}
+.day{background:var(--az80);border-radius:14px;padding:12px 10px;min-height:130px;cursor:pointer;text-align:left;color:var(--mf);font:inherit;border:1px solid transparent}
+.day:hover,.day:focus-visible{border-color:var(--mf);outline:none}
 .day.today{outline:2px solid var(--mf)}
-.day .d-name{font-size:10px;text-transform:uppercase;letter-spacing:.1em;opacity:.7}
-.day .d-num{font-family:"Bricolage Grotesque";font-size:22px;font-weight:700;margin:2px 0 8px}
-.post-chip{background:var(--mf);color:var(--az);font-size:11px;font-weight:500;border-radius:8px;padding:5px 8px;margin-bottom:5px;line-height:1.3}
+.day .d-name{font-size:10px;text-transform:uppercase;letter-spacing:.1em;opacity:.7;display:block}
+.day .d-num{font-family:"Bricolage Grotesque";font-size:22px;font-weight:700;margin:2px 0 8px;display:block}
+.post-chip{background:var(--mf);color:var(--az);font-size:11px;font-weight:500;border-radius:8px;padding:5px 8px;margin-bottom:5px;line-height:1.3;word-break:break-word}
 .post-chip.reel{background:var(--az);color:var(--mf)}
 
 .field{margin-bottom:14px}
+
+/* Aviso de modo de dados */
+.mode-note{font-size:12px;opacity:.6;margin-top:18px;text-align:center}
 
 /* Botões */
 .btn-primary{background:var(--mf);color:var(--az)}
 .btn-az{background:var(--az);color:var(--mf)}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .mt{margin-top:18px}
+
+/* ---------- Mobile ---------- */
+@media(max-width:767px){
+  .app{flex-direction:column}
+  .sidebar{display:none}
+  .main{padding:22px 16px 96px;max-height:none;overflow:visible}
+  .page-head h1{font-size:26px}
+  .bottom-nav{
+    display:flex;position:fixed;bottom:0;left:0;right:0;z-index:50;
+    background:var(--az80);border-top:1px solid var(--az60);
+    padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));
+  }
+  .bottom-nav .nav-btn{
+    flex:1;flex-direction:column;gap:3px;padding:8px 4px;font-size:11px;
+    text-align:center;border-radius:10px;
+  }
+  .bottom-nav .nav-btn svg{width:20px;height:20px}
+  .week{grid-template-columns:1fr}
+  .day{min-height:auto}
+  .day .d-num{display:inline-block;margin:0 8px 0 0;font-size:18px}
+  .g4{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+  .stat .num{font-size:34px}
+}
 </style>
 </head>
 <body>
 <div class="app">
-  <nav class="sidebar">
+  <nav class="sidebar" aria-label="Navegação principal">
     <div class="brand">
-      <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="24" fill="#F4EADD"/><path d="M30 62 V38 h30 M30 50 h24 M62 38 v24" stroke="#012168" stroke-width="9" stroke-linecap="round" fill="none"/></svg>
+      <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#F4EADD"/><path d="M30 62 V38 h30 M30 50 h24 M62 38 v24" stroke="#012168" stroke-width="9" stroke-linecap="round" fill="none"/></svg>
       <div><b>EM CENA</b><span>Equipe de mídia</span></div>
     </div>
     <button class="nav-btn active" data-page="dashboard">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
       Início</button>
     <button class="nav-btn" data-page="pauta">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
       Pauta de conteúdo</button>
     <button class="nav-btn" data-page="equipe">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-      Equipe & tarefas</button>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      Equipe &amp; tarefas</button>
   </nav>
 
   <main class="main">
-    <!-- DASHBOARD -->
+    <!-- INÍCIO -->
     <section class="page active" id="page-dashboard">
       <div class="page-head">
-        <span class="label" style="color:var(--az30)">Visão geral · Semana de 12–18 de maio</span>
+        <span class="label" style="color:var(--az30)" id="week-label">Visão geral</span>
         <h1>Bom te ver por aqui, equipe. 🎬</h1>
         <p>Tudo em cena esta semana: cultos, publicações e entregas.</p>
       </div>
       <div class="grid g4" style="margin-bottom:22px">
-        <div class="card stat"><span class="label">No ar esta semana</span><div class="num">8</div><span class="note">publicações e reels agendados</span></div>
-        <div class="card stat az"><span class="label">Tarefas abertas</span><div class="num">5</div><span class="note">2 para hoje</span></div>
-        <div class="card stat"><span class="label">Próximo culto</span><div class="num" style="font-size:30px">Dom · 18h</span></div><span class="note">Culto de celebração</span></div>
-        <div class="card stat az"><span class="label">Artes da igreja</span><div class="num">24</div><span class="note">prontas no Canva</span></div>
+        <div class="card stat"><span class="label">Tarefas abertas</span><div class="num" id="stat-open">0</div><span class="note">pendentes de conclusão</span></div>
+        <div class="card stat az"><span class="label">Tarefas concluídas</span><div class="num" id="stat-done">0</div><span class="note">trabalho em cena</span></div>
+        <div class="card stat"><span class="label">Publicações na pauta</span><div class="num" id="stat-posts">0</div><span class="note">esta semana</span></div>
       </div>
       <div class="grid g2">
         <div>
-          <h3 style="margin-bottom:12px">🎯 Foco de hoje</h3>
+          <h3 style="margin-bottom:12px">✅ Tarefas pendentes</h3>
           <div id="dash-tasks"></div>
         </div>
         <div>
-          <h3 style="margin-bottom:12px">📅 Próximos no ar</h3>
-          <div class="card">
-            <div class="task" style="background:var(--az10)"><span class="tag">REEL</span><span class="t-title">Bastidores do ensaio do louvor</span><span class="t-who">Qui · 18h</span></div>
-            <div class="task" style="background:var(--az10)"><span class="tag">POST</span><span class="t-title">Versículo do dia — Salmos 23</span><span class="t-who">Sex · 6h</span></div>
-            <div class="task" style="background:var(--az10)"><span class="tag az60">STORY</span><span class="t-title">Enquete: qual música na próxima ceia?</span><span class="t-who">Sáb · 10h</span></div>
-            <div class="task" style="background:var(--az10)"><span class="tag">AO VIVO</span><span class="t-title">Culto de celebração — cobertura</span><span class="t-who">Dom · 18h</span></div>
-          </div>
+          <h3 style="margin-bottom:12px">📅 Publicações esta semana</h3>
+          <div id="dash-posts"></div>
         </div>
       </div>
+      <p class="mode-note" id="mode-note"></p>
     </section>
 
     <!-- PAUTA -->
@@ -133,15 +161,15 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
       <div class="page-head">
         <span class="label" style="color:var(--az30)">Calendário editorial</span>
         <h1>Pauta da semana</h1>
-        <p>Planeje o conteúdo da semana inteiro. Clique em um dia para adicionar uma publicação.</p>
+        <p>Toque em um dia para selecioná-lo e adicionar uma publicação.</p>
       </div>
       <div class="week" id="week-grid"></div>
-      <div class="card mt">
+      <div class="card mt" id="np-form">
         <h3 style="margin-bottom:12px">＋ Adicionar à pauta</h3>
         <div class="grid g2">
-          <div class="field"><label class="label">Dia</label><select id="np-day"></select></div>
-          <div class="field"><label class="label">Formato</label><select id="np-type"><option>POST</option><option>REEL</option><option>STORY</option><option>AO VIVO</option></select></div>
-          <div class="field" style="grid-column:1/-1"><label class="label">O que será publicado?</label><input id="np-title" placeholder="Ex: Testemunho da semana"></div>
+          <div class="field"><label class="label" for="np-day">Dia</label><select id="np-day"></select></div>
+          <div class="field"><label class="label" for="np-type">Formato</label><select id="np-type"><option>POST</option><option>REEL</option><option>STORY</option><option>AO VIVO</option></select></div>
+          <div class="field" style="grid-column:1/-1"><label class="label" for="np-title">O que será publicado?</label><input id="np-title" placeholder="Ex: Testemunho da semana"></div>
         </div>
         <button class="btn-primary mt" onclick="addPost()">Adicionar à pauta</button>
       </div>
@@ -151,110 +179,253 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
     <section class="page" id="page-equipe">
       <div class="page-head">
         <span class="label" style="color:var(--az30)">Fluxo de trabalho</span>
-        <h1>Equipe & tarefas</h1>
+        <h1>Equipe &amp; tarefas</h1>
         <p>Quem faz o quê, e o que já está em cena.</p>
       </div>
       <div class="grid g2">
         <div>
-          <h3 style="margin-bottom:12px">✅ Em andamento</h3>
+          <h3 style="margin-bottom:12px">✅ Todas as tarefas</h3>
           <div id="team-tasks"></div>
           <div class="card mt">
             <h3 style="margin-bottom:10px">＋ Nova tarefa</h3>
-            <div class="field"><input id="t-title" placeholder="Descrição da tarefa"></div>
-            <div class="row mt">
-              <select id="t-who" style="width:auto"><option>Analog</option><option>Bia</option><option>Caio</option><option>Duda</option></select>
-              <button class="btn-primary" onclick="addTask()">Adicionar</button>
-            </div>
+            <div class="field"><label class="label" for="t-title">Descrição</label><input id="t-title" placeholder="Ex: Editar reel do culto de quarta"></div>
+            <div class="field"><label class="label" for="t-who">Responsável (opcional)</label><input id="t-who" placeholder="Nome de quem vai executar"></div>
+            <button class="btn-primary mt" onclick="addTask()">Adicionar</button>
           </div>
         </div>
         <div>
-          <h3 style="margin-bottom:12px">👥 Pessoas</h3>
-          <div class="grid g2">
-            <div class="card" style="text-align:center"><div style="font-size:34px">🎬</div><h3>Analog</h3><span class="note">Edição & reels</span></div>
-            <div class="card" style="text-align:center"><div style="font-size:34px">📸</div><h3>Bia</h3><span class="note">Fotos & stories</span></div>
-            <div class="card" style="text-align:center"><div style="font-size:34px">🎤</div><h3>Caio</h3><span class="note">Locução & transmissões</span></div>
-            <div class="card" style="text-align:center"><div style="font-size:34px">✨</div><h3>Duda</h3><span class="note">Design & artes</span></div>
-          </div>
+          <h3 style="margin-bottom:12px">👥 Equipe</h3>
+          <div class="empty">O cadastro de integrantes, funções e escalas será implementado na etapa <strong>Equipe &amp; escalas</strong>, com os dados reais da equipe. Nenhum integrante foi cadastrado ainda.</div>
         </div>
       </div>
     </section>
   </main>
 </div>
 
+<nav class="bottom-nav" aria-label="Navegação principal">
+  <button class="nav-btn active" data-page="dashboard">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="3" width="7" height="9" rx="1"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="12" width="7" height="9" rx="1"/><rect x="3" y="16" width="7" height="5" rx="1"/></svg>
+    Início</button>
+  <button class="nav-btn" data-page="pauta">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
+    Pauta</button>
+  <button class="nav-btn" data-page="equipe">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+    Equipe</button>
+</nav>
+
 <script>
-// ---------- Navegação ----------
-document.querySelectorAll('.nav-btn').forEach(btn=>{
-  btn.onclick=()=>{
-    document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
-    document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
-    btn.classList.add('active');
-    document.getElementById('page-'+btn.dataset.page).classList.add('active');
-  };
+'use strict';
+
+// ---------- Utilidades ----------
+function escapeHtml(valor){
+  return String(valor ?? '').replace(/[&<>"']/g, c => ({
+    '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
+  }[c]));
+}
+
+// ---------- Armazenamento local ----------
+// MODO ATUAL: dados salvos no localStorage do navegador/dispositivo.
+// NÃO são compartilhados entre pessoas nem entre dispositivos.
+// A integração Supabase (compartilhamento real) depende de credenciais
+// do projeto e será conectada em etapa posterior — ver docs/banco-de-dados.md.
+const STORAGE_KEY = 'emcena:v1';
+function estadoInicial(){ return { tasks: [], weekPosts: {} }; }
+function carregarEstado(){
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return estadoInicial();
+    const dados = JSON.parse(raw);
+    return {
+      tasks: Array.isArray(dados.tasks) ? dados.tasks : [],
+      weekPosts: (dados.weekPosts && typeof dados.weekPosts === 'object') ? dados.weekPosts : {}
+    };
+  } catch (e) { return estadoInicial(); }
+}
+function salvarEstado(){
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+  catch (e) { console.warn('Falha ao salvar localmente:', e); }
+}
+let state = carregarEstado();
+
+// ---------- Ponto de extensão Supabase ----------
+// Quando `supabase.config.js` for criado (a partir de supabase/config.example.js)
+// com Project URL e anon public key, o cliente poderá ser inicializado aqui:
+//   const cfg = window.EM_CENA_SUPABASE;
+//   // carregar SDK do Supabase via CDN e criar o cliente com cfg.url/cfg.anonKey
+// A service_role key NUNCA deve aparecer no frontend.
+// Até então, o app permanece explicitamente em modo local (acima).
+
+// ---------- Navegação (sidebar desktop + bottom nav mobile) ----------
+function mostrarPagina(nome){
+  document.querySelectorAll('.nav-btn').forEach(b =>
+    b.classList.toggle('active', b.dataset.page === nome));
+  document.querySelectorAll('.page').forEach(p =>
+    p.classList.toggle('active', p.id === 'page-' + nome));
+  window.scrollTo({ top: 0 });
+}
+document.querySelectorAll('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => mostrarPagina(btn.dataset.page));
 });
 
-// ---------- Dados ----------
-let tasks=[
-  {id:1,title:'Editar reel do ensaio do louvor',who:'Analog',done:false},
-  {id:2,title:'Selecionar fotos do culto de quarta',who:'Bia',done:false},
-  {id:3,title:'Locução do aviso de culto',who:'Caio',done:true},
-  {id:4,title:'Arte do versículo do dia',who:'Duda',done:false},
-  {id:5,title:'Legenda da publicação de testemunhos',who:'Analog',done:false},
-];
-const days=['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
-let weekPosts={
-  0:[{t:'Devocional matinal',type:'POST'}],
-  2:[{t:'Bastidores do louvor',type:'REEL'}],
-  3:[{t:'Versículo do dia · Sl 23',type:'POST'}],
-  5:[{t:'Enquete no story',type:'STORY'}],
-  6:[{t:'Culto ao vivo',type:'AO VIVO'}],
-};
-
-// ---------- Dashboard tasks ----------
-function renderTasks(el,dashOnly){
-  el.innerHTML=tasks.filter(t=>!dashOnly||!t.done).slice(0,dashOnly?4:99).map(t=>`
-    <div class="task ${t.done?'done':''}" >
-      <div class="check" onclick="toggleTask(${t.id})">✓</div>
-      <span class="t-title">${t.title}</span>
-      <span class="t-who">${t.who}</span>
-    </div>`).join('');
+// ---------- Datas ----------
+const days = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+function inicioDaSemana(){
+  const hoje = new Date();
+  const offset = (hoje.getDay() + 6) % 7; // 0 = segunda
+  const base = new Date(hoje);
+  base.setDate(hoje.getDate() - offset);
+  return base;
 }
-function toggleTask(id){const t=tasks.find(x=>x.id===id);t.done=!t.done;renderTasks(document.getElementById('dash-tasks'),true);renderTasks(document.getElementById('team-tasks'),false);}
+function formatarData(d){
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
+    .replace('.', '');
+}
+function rotuloSemana(){
+  const base = inicioDaSemana();
+  const fim = new Date(base); fim.setDate(base.getDate() + 6);
+  return 'Semana de ' + formatarData(base) + ' a ' + formatarData(fim);
+}
+
+// ---------- Render: tarefas ----------
+function taskHtml(t){
+  return '<div class="task ' + (t.done ? 'done' : '') + '">' +
+    '<button class="check" data-id="' + escapeHtml(t.id) + '" aria-label="' + (t.done ? 'Reabrir tarefa' : 'Concluir tarefa') + '">✓</button>' +
+    '<span class="t-title">' + escapeHtml(t.title) + '</span>' +
+    (t.who ? '<span class="t-who">' + escapeHtml(t.who) + '</span>' : '') +
+  '</div>';
+}
+function renderTasks(){
+  const pendentes = state.tasks.filter(t => !t.done);
+  const dash = document.getElementById('dash-tasks');
+  const equipe = document.getElementById('team-tasks');
+  dash.innerHTML = pendentes.length
+    ? pendentes.map(taskHtml).join('')
+    : '<div class="empty">Nenhuma tarefa pendente. Adicione a primeira na aba Equipe &amp; tarefas.</div>';
+  equipe.innerHTML = state.tasks.length
+    ? state.tasks.map(taskHtml).join('')
+    : '<div class="empty">Nenhuma tarefa cadastrada ainda.</div>';
+}
+function toggleTask(id){
+  const t = state.tasks.find(x => String(x.id) === String(id));
+  if (!t) return;
+  t.done = !t.done;
+  salvarEstado();
+  renderAll();
+}
+// Event delegation nos botões de conclusão (sem onclick inline com dados).
+['dash-tasks', 'team-tasks'].forEach(id => {
+  document.getElementById(id).addEventListener('click', e => {
+    const btn = e.target.closest('.check');
+    if (btn) toggleTask(btn.dataset.id);
+  });
+});
 function addTask(){
-  const title=document.getElementById('t-title').value.trim();
-  if(!title)return;
-  tasks.push({id:Date.now(),title,who:document.getElementById('t-who').value,done:false});
-  document.getElementById('t-title').value='';
-  renderTasks(document.getElementById('dash-tasks'),true);
-  renderTasks(document.getElementById('team-tasks'),false);
+  const inputTítulo = document.getElementById('t-title');
+  const inputQuem = document.getElementById('t-who');
+  const titulo = inputTítulo.value.trim();
+  if (!titulo) { inputTítulo.focus(); return; }
+  state.tasks.push({
+    id: Date.now().toString(),
+    title: titulo,
+    who: inputQuem.value.trim(),
+    done: false
+  });
+  inputTítulo.value = '';
+  inputQuem.value = '';
+  salvarEstado();
+  renderAll();
 }
 
-// ---------- Pauta ----------
+// ---------- Render: pauta ----------
 function renderWeek(){
-  const today=(new Date().getDay()+6)%7; // 0=Seg
-  const base=new Date(); base.setDate(base.getDate()-today);
-  document.getElementById('week-grid').innerHTML=days.map((d,i)=>{
-    const date=new Date(base); date.setDate(base.getDate()+i);
-    const posts=(weekPosts[i]||[]).map(p=>`<div class="post-chip ${p.type==='REEL'||p.type==='AO VIVO'?'reel':''}">${p.type==='REEL'?'🎬':p.type==='AO VIVO'?'🔴':p.type==='STORY'?'📱':'⬜'} ${p.t}</div>`).join('');
-    return `<div class="day ${i===today?'today':''}">
-      <div class="d-name">${d}</div><div class="d-num">${date.getDate()}</div>${posts}
-    </div>`;
+  const hoje = new Date();
+  const hojeIdx = (hoje.getDay() + 6) % 7;
+  const base = inicioDaSemana();
+  const grid = document.getElementById('week-grid');
+  grid.innerHTML = days.map((d, i) => {
+    const data = new Date(base); data.setDate(base.getDate() + i);
+    const posts = (state.weekPosts[i] || []).map(p =>
+      '<div class="post-chip ' + (p.type === 'REEL' || p.type === 'AO VIVO' ? 'reel' : '') + '">' +
+        (p.type === 'REEL' ? '🎬' : p.type === 'AO VIVO' ? '🔴' : p.type === 'STORY' ? '📱' : '⬜') +
+        ' ' + escapeHtml(p.t) + '</div>'
+    ).join('');
+    return '<div class="day ' + (i === hojeIdx ? 'today' : '') + '" data-day="' + i +
+      '" role="button" tabindex="0" aria-label="Dia ' + d + ' ' + data.getDate() +
+      ' — selecionar para adicionar publicação">' +
+      '<span class="d-name">' + d + '</span>' +
+      '<span class="d-num">' + data.getDate() + '</span>' + posts + '</div>';
   }).join('');
-  document.getElementById('np-day').innerHTML=days.map((d,i)=>`<option value="${i}">${d}</option>`).join('');
+  document.getElementById('np-day').innerHTML = days
+    .map((d, i) => '<option value="' + i + '">' + d + '</option>').join('');
+  document.getElementById('week-label').textContent = rotuloSemana();
 }
+// Toque/clique em um dia seleciona no formulário (corrige instrução × ação).
+function selecionarDia(idx){
+  document.getElementById('np-day').value = String(idx);
+  const form = document.getElementById('np-form');
+  form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('np-title').focus({ preventScroll: true });
+}
+document.getElementById('week-grid').addEventListener('click', e => {
+  const dia = e.target.closest('.day');
+  if (dia) selecionarDia(dia.dataset.day);
+});
+document.getElementById('week-grid').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const dia = e.target.closest('.day');
+  if (dia) { e.preventDefault(); selecionarDia(dia.dataset.day); }
+});
 function addPost(){
-  const day=+document.getElementById('np-day').value;
-  const type=document.getElementById('np-type').value;
-  const title=document.getElementById('np-title').value.trim();
-  if(!title)return;
-  (weekPosts[day]=weekPosts[day]||[]).push({t:title,type});
-  document.getElementById('np-title').value='';
+  const dia = Number(document.getElementById('np-day').value);
+  const tipo = document.getElementById('np-type').value;
+  const inputTítulo = document.getElementById('np-title');
+  const titulo = inputTítulo.value.trim();
+  if (!titulo) { inputTítulo.focus(); return; }
+  if (!state.weekPosts[dia]) state.weekPosts[dia] = [];
+  state.weekPosts[dia].push({ id: Date.now().toString(), t: titulo, type: tipo });
+  inputTítulo.value = '';
+  salvarEstado();
+  renderAll();
+}
+
+// ---------- Render: dashboard ----------
+function renderDashboard(){
+  const abertas = state.tasks.filter(t => !t.done).length;
+  const concluidas = state.tasks.filter(t => t.done).length;
+  const postsSemana = Object.values(state.weekPosts)
+    .reduce((total, lista) => total + (Array.isArray(lista) ? lista.length : 0), 0);
+  document.getElementById('stat-open').textContent = abertas;
+  document.getElementById('stat-done').textContent = concluidas;
+  document.getElementById('stat-posts').textContent = postsSemana;
+
+  const dashPosts = document.getElementById('dash-posts');
+  const itens = [];
+  days.forEach((d, i) => {
+    (state.weekPosts[i] || []).forEach(p => itens.push({ dia: d, ...p }));
+  });
+  dashPosts.innerHTML = itens.length
+    ? '<div class="card">' + itens.map(p =>
+        '<div class="task" style="background:var(--az10)">' +
+          '<span class="tag">' + escapeHtml(p.type) + '</span>' +
+          '<span class="t-title">' + escapeHtml(p.t) + '</span>' +
+          '<span class="t-who">' + escapeHtml(p.dia) + '</span>' +
+        '</div>').join('') + '</div>'
+    : '<div class="empty">Nenhuma publicação na pauta desta semana.</div>';
+}
+
+// ---------- Render geral ----------
+function renderAll(){
+  renderTasks();
   renderWeek();
+  renderDashboard();
 }
 
 // ---------- Init ----------
-renderTasks(document.getElementById('dash-tasks'),true);
-renderTasks(document.getElementById('team-tasks'),false);
-renderWeek();
+document.getElementById('mode-note').textContent =
+  'Modo local: os dados ficam salvos neste navegador/dispositivo. ' +
+  'O compartilhamento entre a equipe (Supabase) será ativado após a configuração das credenciais.';
+renderAll();
 </script>
 </body>
 </html>
