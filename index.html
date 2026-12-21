@@ -120,10 +120,33 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
   .stat .num{font-size:34px}
   .auth-bar input{max-width:100%}
 }
+
+/* Gate de entrada (porta de entrada em tela cheia) */
+.gate{position:fixed;inset:0;z-index:100;background:var(--az);display:flex;align-items:center;justify-content:center;padding:24px;overflow-y:auto}
+.gate-card{background:var(--mf);color:var(--az);border-radius:24px;padding:36px 28px;max-width:420px;width:100%;text-align:center}
+.gate-card .brand-ec{width:64px;height:64px;margin:0 auto 18px;display:block}
+.gate-card h1{font-size:28px;margin-bottom:6px}
+.gate-card .sub{font-size:14px;opacity:.7;margin-bottom:22px}
+.gate-card input{margin-bottom:12px;text-align:center;font-size:15px;padding:12px}
+.gate-card button{width:100%;padding:12px;font-size:15px}
+.gate-card .note{font-size:13px;opacity:.7;margin-top:16px;line-height:1.5}
+.gate-status{font-size:15px;padding:18px;border-radius:14px;background:var(--az10);margin-top:8px;line-height:1.5}
+.gate-hidden{display:none !important}
 </style>
 </head>
 <body>
-<div class="app">
+
+<!-- Gate de entrada: tela cheia até membro aprovado -->
+<div class="gate" id="gate">
+  <div class="gate-card">
+    <svg class="brand-ec" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#012168"/><path d="M30 62 V38 h30 M30 50 h24 M62 38 v24" stroke="#F4EADD" stroke-width="9" stroke-linecap="round" fill="none"/></svg>
+    <h1>EM CENA</h1>
+    <div class="sub">Plataforma da equipe de mídia</div>
+    <div id="gate-content"><div class="gate-status">Verificando acesso…</div></div>
+  </div>
+</div>
+
+<div class="app gate-hidden" id="app">
   <nav class="sidebar" aria-label="Navegação principal">
     <div class="brand">
       <svg viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect width="100" height="100" rx="24" fill="#F4EADD"/><path d="M30 62 V38 h30 M30 50 h24 M62 38 v24" stroke="#012168" stroke-width="9" stroke-linecap="round" fill="none"/></svg>
@@ -141,16 +164,6 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
   </nav>
 
   <main class="main">
-    <div class="auth-bar">
-      <span class="grow"><span class="auth-dot" id="auth-dot"></span><span id="auth-status">Verificando conexão…</span></span>
-      <span id="auth-login-form" style="display:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-        <input id="auth-email" type="email" placeholder="seu@email.com" aria-label="Seu e-mail">
-        <button class="btn-primary" id="auth-send">Enviar link de acesso</button>
-      </span>
-      <button class="btn-primary" id="auth-enter" style="display:none">Entrar</button>
-      <button class="btn-az" id="auth-exit" style="display:none">Sair</button>
-    </div>
-
     <!-- INÍCIO -->
     <section class="page active" id="page-dashboard">
       <div class="page-head">
@@ -335,55 +348,65 @@ function dataDoDia(idx){
   return d;
 }
 
-// ---------- Autenticação ----------
-function atualizaAuthUI(email){
-  const status = document.getElementById('auth-status');
-  const dot = document.getElementById('auth-dot');
-  const btnEnter = document.getElementById('auth-enter');
-  const btnExit = document.getElementById('auth-exit');
-  const form = document.getElementById('auth-login-form');
-  if (email) {
-    status.textContent = 'Conectado como ' + email;
-    dot.classList.add('online');
-    btnEnter.style.display = 'none';
-    form.style.display = 'none';
-    btnExit.style.display = '';
-  } else if (supabase) {
-    status.textContent = 'Pronto para entrar na equipe';
-    dot.classList.remove('online');
-    btnEnter.style.display = '';
-    btnExit.style.display = 'none';
-    form.style.display = 'none';
-  } else {
-    status.textContent = 'Modo local (Supabase não configurado)';
-    dot.classList.remove('online');
-    btnEnter.style.display = 'none';
-    btnExit.style.display = 'none';
-    form.style.display = 'none';
-  }
+// ---------- Gate de entrada e controle de acesso ----------
+// Estados: 'entrada' (pede e-mail), 'pendente' (aguarda aprovação admin),
+//          'bloqueado' (acesso negado), 'ativo' (plataforma liberada)
+
+function mostrarGate(htmlContent){
+  document.getElementById('gate-content').innerHTML = htmlContent;
+  document.getElementById('gate').classList.remove('gate-hidden');
+  document.getElementById('app').classList.add('gate-hidden');
 }
-async function enviarMagicLink(){
-  const email = document.getElementById('auth-email').value.trim();
-  const status = document.getElementById('auth-status');
-  if (!email) { document.getElementById('auth-email').focus(); return; }
-  status.textContent = 'Enviando link de acesso para ' + email + '…';
+function mostrarApp(){
+  document.getElementById('gate').classList.add('gate-hidden');
+  document.getElementById('app').classList.remove('gate-hidden');
+}
+
+function telaEntrada(){
+  mostrarGate(
+    '<p class="sub" style="margin-bottom:18px">Acesso restrito à equipe de mídia.</p>' +
+    '<input id="gate-email" type="email" placeholder="seu@email.com" aria-label="Seu e-mail">' +
+    '<button class="btn-primary" id="gate-enviar">Enviar link de acesso</button>' +
+    '<div class="note" id="gate-msg"></div>'
+  );
+  document.getElementById('gate-enviar').addEventListener('click', enviarMagicLinkGate);
+}
+
+async function enviarMagicLinkGate(){
+  const email = document.getElementById('gate-email').value.trim();
+  const msg = document.getElementById('gate-msg');
+  if (!email) { document.getElementById('gate-email').focus(); return; }
+  msg.textContent = 'Enviando link para ' + email + '…';
   const { error } = await supabaseClient.auth.signInWithOtp({
     email,
     options: { emailRedirectTo: location.origin + location.pathname }
   });
-  if (error) { status.textContent = 'Erro ao enviar link: ' + error.message; return; }
-  status.textContent = 'Link enviado! Verifique seu e-mail para entrar.';
+  if (error) { msg.textContent = 'Erro: ' + error.message; return; }
+  msg.textContent = 'Link enviado! Verifique seu e-mail.';
 }
+
 async function sair(){
   await supabaseClient.auth.signOut();
 }
-document.getElementById('auth-enter').addEventListener('click', () => {
-  const form = document.getElementById('auth-login-form');
-  form.style.display = form.style.display === 'none' ? 'flex' : 'none';
-  if (form.style.display === 'flex') document.getElementById('auth-email').focus();
-});
-document.getElementById('auth-send').addEventListener('click', enviarMagicLink);
-document.getElementById('auth-exit').addEventListener('click', sair);
+
+// Verifica se o usuário logado é membro ativo (aprovado pela admin)
+async function verificarAcesso(userId){
+  const { data, error } = await supabaseClient.from('members').select('status,nome').eq('id', userId).maybeSingle();
+  if (error) console.warn('members:', error.message);
+  const status = data ? data.status : 'pendente';
+  if (status === 'ativo') {
+    mostrarApp();
+    await carregarRemoto();
+  } else if (status === 'bloqueado') {
+    mostrarGate('<div class="gate-status">Seu acesso está <strong>bloqueado</strong>. Fale com a administração da equipe.</div>' +
+      '<button class="btn-az" id="gate-sair" style="margin-top:14px">Sair</button>');
+    document.getElementById('gate-sair').addEventListener('click', sair);
+  } else {
+    mostrarGate('<div class="gate-status">Seu e-mail foi confirmado, mas seu acesso está <strong>pendente de aprovação</strong> pela administração. Você terá acesso assim que for aprovado.</div>' +
+      '<button class="btn-az" id="gate-sair" style="margin-top:14px">Sair</button>');
+    document.getElementById('gate-sair').addEventListener('click', sair);
+  }
+}
 
 // ---------- Dados remotos (Supabase) ----------
 async function carregarRemoto(){
@@ -568,32 +591,29 @@ function renderAll(){
   renderAll();
   try {
     const client = await initSupabase();
-    if (!client) { atualizaAuthUI(null); return; }
+    if (!client) {
+      // Sem Supabase configurado: modo local de demonstração (acesso livre)
+      mostrarApp();
+      return;
+    }
     const { data: { session } } = await client.auth.getSession();
     client.auth.onAuthStateChange(async (event, sess) => {
       if (sess) {
-        atualizaAuthUI(sess.user.email);
-        await carregarRemoto();
+        await verificarAcesso(sess.user.id);
       } else {
         modoRemoto = false;
         state = carregarLocal();
-        atualizaAuthUI(null);
-        renderAll();
+        telaEntrada();
       }
     });
     if (session) {
-      atualizaAuthUI(session.user.email);
-      await carregarRemoto();
+      await verificarAcesso(session.user.id);
     } else {
-      atualizaAuthUI(null);
+      telaEntrada();
     }
   } catch (e) {
     console.warn('Supabase indisponível:', e);
-    atualizaAuthUI(null);
-    document.getElementById('auth-status').textContent =
-      'Falha ao conectar: ' + (e && e.message ? e.message : 'erro desconhecido');
-    document.getElementById('mode-note').textContent =
-      'Não foi possível iniciar a conexão com o Supabase. Os dados continuam salvos apenas neste dispositivo.';
+    mostrarGate('<div class="gate-status">Falha ao conectar: ' + escapeHtml((e && e.message) || 'erro desconhecido') + '</div>');
   }
 })();
 </script>
