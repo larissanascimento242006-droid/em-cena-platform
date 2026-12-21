@@ -1,20 +1,7 @@
 -- EM CENA — Fundação de dados (Etapa 1)
 -- Executor: SQL Editor do projeto Supabase da Larissa.
 -- Seguro para rodar uma vez. Não contém credenciais.
-
--- ---------- Helpers ----------
--- is_admin(): verifica papel sem disparar recursão RLS em members.
-create or replace function public.is_admin()
-returns boolean
-language sql
-security definer
-set search_path = public
-as $$
-  select exists (
-    select 1 from public.members
-    where id = auth.uid() and papel = 'admin' and ativo
-  );
-$$;
+-- Ordem importante: tabelas → function is_admin() → RLS → policies → storage.
 
 -- ---------- Tabelas ----------
 create table if not exists public.members (
@@ -30,6 +17,7 @@ create table if not exists public.tasks (
   id uuid primary key default gen_random_uuid(),
   titulo text not null,
   responsavel_id uuid references public.members(id) on delete set null,
+  responsavel_nome text,
   concluida boolean not null default false,
   criado_por uuid references auth.users(id) on delete set null,
   criado_em timestamptz not null default now()
@@ -80,6 +68,21 @@ create table if not exists public.meetings (
   criado_por uuid references auth.users(id) on delete set null,
   criado_em timestamptz not null default now()
 );
+
+-- ---------- Helper ----------
+-- is_admin(): verifica papel sem disparar recursão RLS em members.
+-- Criada DEPOIS das tabelas para que a referência a public.members exista.
+create or replace function public.is_admin()
+returns boolean
+language sql
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.members
+    where id = auth.uid() and papel = 'admin' and ativo
+  );
+$$;
 
 -- ---------- Row Level Security ----------
 alter table public.members        enable row level security;

@@ -40,6 +40,15 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
 /* Navegação mobile (escondida no desktop) */
 .bottom-nav{display:none}
 
+/* Barra de autenticação */
+.auth-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  background:var(--az80);border-radius:14px;padding:10px 16px;margin-bottom:22px;font-size:13.5px}
+.auth-bar .grow{flex:1}
+.auth-bar input{max-width:220px;padding:7px 10px;font-size:13px}
+.auth-bar button{padding:7px 14px;font-size:13px}
+.auth-dot{width:9px;height:9px;border-radius:50%;background:var(--az30);display:inline-block;margin-right:6px}
+.auth-dot.online{background:#4ade80}
+
 /* Cards e grids */
 .grid{display:grid;gap:16px}
 .g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
@@ -109,6 +118,7 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
   .day .d-num{display:inline-block;margin:0 8px 0 0;font-size:18px}
   .g4{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
   .stat .num{font-size:34px}
+  .auth-bar input{max-width:100%}
 }
 </style>
 </head>
@@ -131,6 +141,16 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
   </nav>
 
   <main class="main">
+    <div class="auth-bar">
+      <span class="grow"><span class="auth-dot" id="auth-dot"></span><span id="auth-status">Verificando conexão…</span></span>
+      <span id="auth-login-form" style="display:none;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <input id="auth-email" type="email" placeholder="seu@email.com" aria-label="Seu e-mail">
+        <button class="btn-primary" id="auth-send">Enviar link de acesso</button>
+      </span>
+      <button class="btn-primary" id="auth-enter" style="display:none">Entrar</button>
+      <button class="btn-az" id="auth-exit" style="display:none">Sair</button>
+    </div>
+
     <!-- INÍCIO -->
     <section class="page active" id="page-dashboard">
       <div class="page-head">
@@ -214,6 +234,7 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
     Equipe</button>
 </nav>
 
+<script src="supabase.config.js"></script>
 <script>
 'use strict';
 
@@ -223,40 +244,152 @@ function escapeHtml(valor){
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   }[c]));
 }
+function toISODate(d){
+  const y=d.getFullYear(), m=String(d.getMonth()+1).padStart(2,'0'), day=String(d.getDate()).padStart(2,'0');
+  return y+'-'+m+'-'+day;
+}
 
-// ---------- Armazenamento local ----------
-// MODO ATUAL: dados salvos no localStorage do navegador/dispositivo.
-// NÃO são compartilhados entre pessoas nem entre dispositivos.
-// A integração Supabase (compartilhamento real) depende de credenciais
-// do projeto e será conectada em etapa posterior — ver docs/banco-de-dados.md.
-const STORAGE_KEY = 'emcena:v1';
-function estadoInicial(){ return { tasks: [], weekPosts: {} }; }
-function carregarEstado(){
+// ---------- Supabase: inicialização ----------
+// Credenciais vêm de supabase.config.js (window.EM_CENA_SUPABASE).
+// A chave publishable é pública por design; RLS protege os dados.
+// service_role NUNCA é usada no frontend.
+const supabaseCfg = window.EM_CENA_SUPABASE || null;
+let supabase = null;
+let modoRemoto = false; // true quando há sessão ativa
+
+async function initSupabase(){
+  if (!supabaseCfg || !supabaseCfg.url || !supabaseCfg.anonKey) return null;
+  if (!window.supabase) {
+    await new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+      s.onload = resolve; s.onerror = reject;
+      document.head.appendChild(s);
+    });
+  }
+  supabase = window.supabase.createClient(supabaseCfg.url, supabaseCfg.anonKey);
+  return supabase;
+}
+
+// ---------- Estado local (fallback) ----------
+const STORAGE_KEY = 'emcena:v2';
+let state = { tasks: [], posts: [] };
+// tasks: {id, titulo, responsavel_nome, concluida}
+// posts: {id, titulo, formato, data}  (data ISO yyyy-mm-dd)
+
+function carregarLocal(){
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return estadoInicial();
-    const dados = JSON.parse(raw);
+    if (!raw) return { tasks: [], posts: [] };
+    const d = JSON.parse(raw);
     return {
-      tasks: Array.isArray(dados.tasks) ? dados.tasks : [],
-      weekPosts: (dados.weekPosts && typeof dados.weekPosts === 'object') ? dados.weekPosts : {}
+      tasks: Array.isArray(d.tasks) ? d.tasks : [],
+      posts: Array.isArray(d.posts) ? d.posts : []
     };
-  } catch (e) { return estadoInicial(); }
+  } catch (e) { return { tasks: [], posts: [] }; }
 }
-function salvarEstado(){
+function salvarLocal(){
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
   catch (e) { console.warn('Falha ao salvar localmente:', e); }
 }
-let state = carregarEstado();
+state = carregarLocal();
 
-// ---------- Ponto de extensão Supabase ----------
-// Quando `supabase.config.js` for criado (a partir de supabase/config.example.js)
-// com Project URL e anon public key, o cliente poderá ser inicializado aqui:
-//   const cfg = window.EM_CENA_SUPABASE;
-//   // carregar SDK do Supabase via CDN e criar o cliente com cfg.url/cfg.anonKey
-// A service_role key NUNCA deve aparecer no frontend.
-// Até então, o app permanece explicitamente em modo local (acima).
+// ---------- Datas ----------
+const days = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
+function inicioDaSemana(){
+  const hoje = new Date();
+  const offset = (hoje.getDay() + 6) % 7;
+  const base = new Date(hoje);
+  base.setDate(hoje.getDate() - offset);
+  return base;
+}
+function formatarData(d){
+  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' }).replace('.', '');
+}
+function rotuloSemana(){
+  const base = inicioDaSemana();
+  const fim = new Date(base); fim.setDate(base.getDate() + 6);
+  return 'Semana de ' + formatarData(base) + ' a ' + formatarData(fim);
+}
+function dataDoDia(idx){
+  const base = inicioDaSemana();
+  const d = new Date(base); d.setDate(base.getDate() + idx);
+  return d;
+}
 
-// ---------- Navegação (sidebar desktop + bottom nav mobile) ----------
+// ---------- Autenticação ----------
+function atualizaAuthUI(email){
+  const status = document.getElementById('auth-status');
+  const dot = document.getElementById('auth-dot');
+  const btnEnter = document.getElementById('auth-enter');
+  const btnExit = document.getElementById('auth-exit');
+  const form = document.getElementById('auth-login-form');
+  if (email) {
+    status.textContent = 'Conectado como ' + email;
+    dot.classList.add('online');
+    btnEnter.style.display = 'none';
+    form.style.display = 'none';
+    btnExit.style.display = '';
+  } else if (supabase) {
+    status.textContent = 'Pronto para entrar na equipe';
+    dot.classList.remove('online');
+    btnEnter.style.display = '';
+    btnExit.style.display = 'none';
+    form.style.display = 'none';
+  } else {
+    status.textContent = 'Modo local (Supabase não configurado)';
+    dot.classList.remove('online');
+    btnEnter.style.display = 'none';
+    btnExit.style.display = 'none';
+    form.style.display = 'none';
+  }
+}
+async function enviarMagicLink(){
+  const email = document.getElementById('auth-email').value.trim();
+  const status = document.getElementById('auth-status');
+  if (!email) { document.getElementById('auth-email').focus(); return; }
+  status.textContent = 'Enviando link de acesso para ' + email + '…';
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { emailRedirectTo: location.origin + location.pathname }
+  });
+  if (error) { status.textContent = 'Erro ao enviar link: ' + error.message; return; }
+  status.textContent = 'Link enviado! Verifique seu e-mail para entrar.';
+}
+async function sair(){
+  await supabase.auth.signOut();
+}
+document.getElementById('auth-enter').addEventListener('click', () => {
+  const form = document.getElementById('auth-login-form');
+  form.style.display = form.style.display === 'none' ? 'flex' : 'none';
+  if (form.style.display === 'flex') document.getElementById('auth-email').focus();
+});
+document.getElementById('auth-send').addEventListener('click', enviarMagicLink);
+document.getElementById('auth-exit').addEventListener('click', sair);
+
+// ---------- Dados remotos (Supabase) ----------
+async function carregarRemoto(){
+  const [t, p] = await Promise.all([
+    supabase.from('tasks').select('*').order('criado_em'),
+    supabase.from('content_items').select('*').order('data_publicacao')
+  ]);
+  if (t.error) console.warn('tasks:', t.error.message);
+  if (p.error) console.warn('content_items:', p.error.message);
+  state.tasks = (t.data || []).map(r => ({
+    id: r.id, titulo: r.titulo, responsavel_nome: r.responsavel_nome, concluida: r.concluida
+  }));
+  state.posts = (p.data || []).map(r => ({
+    id: r.id, titulo: r.titulo, formato: r.formato, data: r.data_publicacao
+  }));
+  modoRemoto = true;
+  renderAll();
+}
+async function recarregar(){
+  if (modoRemoto && supabase) { await carregarRemoto(); }
+  else { renderAll(); }
+}
+
+// ---------- Navegação ----------
 function mostrarPagina(nome){
   document.querySelectorAll('.nav-btn').forEach(b =>
     b.classList.toggle('active', b.dataset.page === nome));
@@ -268,87 +401,71 @@ document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.addEventListener('click', () => mostrarPagina(btn.dataset.page));
 });
 
-// ---------- Datas ----------
-const days = ['Seg','Ter','Qua','Qui','Sex','Sáb','Dom'];
-function inicioDaSemana(){
-  const hoje = new Date();
-  const offset = (hoje.getDay() + 6) % 7; // 0 = segunda
-  const base = new Date(hoje);
-  base.setDate(hoje.getDate() - offset);
-  return base;
-}
-function formatarData(d){
-  return d.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short' })
-    .replace('.', '');
-}
-function rotuloSemana(){
-  const base = inicioDaSemana();
-  const fim = new Date(base); fim.setDate(base.getDate() + 6);
-  return 'Semana de ' + formatarData(base) + ' a ' + formatarData(fim);
-}
-
 // ---------- Render: tarefas ----------
 function taskHtml(t){
-  return '<div class="task ' + (t.done ? 'done' : '') + '">' +
-    '<button class="check" data-id="' + escapeHtml(t.id) + '" aria-label="' + (t.done ? 'Reabrir tarefa' : 'Concluir tarefa') + '">✓</button>' +
-    '<span class="t-title">' + escapeHtml(t.title) + '</span>' +
-    (t.who ? '<span class="t-who">' + escapeHtml(t.who) + '</span>' : '') +
+  return '<div class="task ' + (t.concluida ? 'done' : '') + '">' +
+    '<button class="check" data-id="' + escapeHtml(t.id) + '" aria-label="' + (t.concluida ? 'Reabrir tarefa' : 'Concluir tarefa') + '">✓</button>' +
+    '<span class="t-title">' + escapeHtml(t.titulo) + '</span>' +
+    (t.responsavel_nome ? '<span class="t-who">' + escapeHtml(t.responsavel_nome) + '</span>' : '') +
   '</div>';
 }
 function renderTasks(){
-  const pendentes = state.tasks.filter(t => !t.done);
-  const dash = document.getElementById('dash-tasks');
-  const equipe = document.getElementById('team-tasks');
-  dash.innerHTML = pendentes.length
+  const pendentes = state.tasks.filter(t => !t.concluida);
+  document.getElementById('dash-tasks').innerHTML = pendentes.length
     ? pendentes.map(taskHtml).join('')
     : '<div class="empty">Nenhuma tarefa pendente. Adicione a primeira na aba Equipe &amp; tarefas.</div>';
-  equipe.innerHTML = state.tasks.length
+  document.getElementById('team-tasks').innerHTML = state.tasks.length
     ? state.tasks.map(taskHtml).join('')
     : '<div class="empty">Nenhuma tarefa cadastrada ainda.</div>';
 }
-function toggleTask(id){
+async function toggleTask(id){
   const t = state.tasks.find(x => String(x.id) === String(id));
   if (!t) return;
-  t.done = !t.done;
-  salvarEstado();
-  renderAll();
+  if (modoRemoto && supabase) {
+    await supabase.from('tasks').update({ concluida: !t.concluida }).eq('id', t.id);
+  } else {
+    t.concluida = !t.concluida;
+    salvarLocal();
+  }
+  await recarregar();
 }
-// Event delegation nos botões de conclusão (sem onclick inline com dados).
+async function addTask(){
+  const inputTitulo = document.getElementById('t-title');
+  const inputQuem = document.getElementById('t-who');
+  const titulo = inputTitulo.value.trim();
+  if (!titulo) { inputTitulo.focus(); return; }
+  const quem = inputQuem.value.trim();
+  if (modoRemoto && supabase) {
+    const { data: { user } } = await supabase.auth.getUser();
+    await supabase.from('tasks').insert({
+      titulo, responsavel_nome: quem || null, criado_por: user ? user.id : null
+    });
+  } else {
+    state.tasks.push({ id: Date.now().toString(), titulo, responsavel_nome: quem, concluida: false });
+    salvarLocal();
+  }
+  inputTitulo.value = ''; inputQuem.value = '';
+  await recarregar();
+}
 ['dash-tasks', 'team-tasks'].forEach(id => {
   document.getElementById(id).addEventListener('click', e => {
     const btn = e.target.closest('.check');
     if (btn) toggleTask(btn.dataset.id);
   });
 });
-function addTask(){
-  const inputTítulo = document.getElementById('t-title');
-  const inputQuem = document.getElementById('t-who');
-  const titulo = inputTítulo.value.trim();
-  if (!titulo) { inputTítulo.focus(); return; }
-  state.tasks.push({
-    id: Date.now().toString(),
-    title: titulo,
-    who: inputQuem.value.trim(),
-    done: false
-  });
-  inputTítulo.value = '';
-  inputQuem.value = '';
-  salvarEstado();
-  renderAll();
-}
 
 // ---------- Render: pauta ----------
 function renderWeek(){
   const hoje = new Date();
   const hojeIdx = (hoje.getDay() + 6) % 7;
   const base = inicioDaSemana();
-  const grid = document.getElementById('week-grid');
-  grid.innerHTML = days.map((d, i) => {
+  document.getElementById('week-grid').innerHTML = days.map((d, i) => {
     const data = new Date(base); data.setDate(base.getDate() + i);
-    const posts = (state.weekPosts[i] || []).map(p =>
-      '<div class="post-chip ' + (p.type === 'REEL' || p.type === 'AO VIVO' ? 'reel' : '') + '">' +
-        (p.type === 'REEL' ? '🎬' : p.type === 'AO VIVO' ? '🔴' : p.type === 'STORY' ? '📱' : '⬜') +
-        ' ' + escapeHtml(p.t) + '</div>'
+    const iso = toISODate(data);
+    const posts = state.posts.filter(p => p.data === iso).map(p =>
+      '<div class="post-chip ' + (p.formato === 'REEL' || p.formato === 'AO VIVO' ? 'reel' : '') + '">' +
+        (p.formato === 'REEL' ? '🎬' : p.formato === 'AO VIVO' ? '🔴' : p.formato === 'STORY' ? '📱' : '⬜') +
+        ' ' + escapeHtml(p.titulo) + '</div>'
     ).join('');
     return '<div class="day ' + (i === hojeIdx ? 'today' : '') + '" data-day="' + i +
       '" role="button" tabindex="0" aria-label="Dia ' + d + ' ' + data.getDate() +
@@ -360,11 +477,9 @@ function renderWeek(){
     .map((d, i) => '<option value="' + i + '">' + d + '</option>').join('');
   document.getElementById('week-label').textContent = rotuloSemana();
 }
-// Toque/clique em um dia seleciona no formulário (corrige instrução × ação).
 function selecionarDia(idx){
   document.getElementById('np-day').value = String(idx);
-  const form = document.getElementById('np-form');
-  form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  document.getElementById('np-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
   document.getElementById('np-title').focus({ preventScroll: true });
 }
 document.getElementById('week-grid').addEventListener('click', e => {
@@ -376,41 +491,47 @@ document.getElementById('week-grid').addEventListener('keydown', e => {
   const dia = e.target.closest('.day');
   if (dia) { e.preventDefault(); selecionarDia(dia.dataset.day); }
 });
-function addPost(){
+async function addPost(){
   const dia = Number(document.getElementById('np-day').value);
-  const tipo = document.getElementById('np-type').value;
-  const inputTítulo = document.getElementById('np-title');
-  const titulo = inputTítulo.value.trim();
-  if (!titulo) { inputTítulo.focus(); return; }
-  if (!state.weekPosts[dia]) state.weekPosts[dia] = [];
-  state.weekPosts[dia].push({ id: Date.now().toString(), t: titulo, type: tipo });
-  inputTítulo.value = '';
-  salvarEstado();
-  renderAll();
+  const formato = document.getElementById('np-type').value;
+  const inputTitulo = document.getElementById('np-title');
+  const titulo = inputTitulo.value.trim();
+  if (!titulo) { inputTitulo.focus(); return; }
+  const dataISO = toISODate(dataDoDia(dia));
+  if (modoRemoto && supabase) {
+    await supabase.from('content_items').insert({
+      titulo, formato, data_publicacao: dataISO, status: 'ideacao'
+    });
+  } else {
+    state.posts.push({ id: Date.now().toString(), titulo, formato, data: dataISO });
+    salvarLocal();
+  }
+  inputTitulo.value = '';
+  await recarregar();
 }
 
 // ---------- Render: dashboard ----------
 function renderDashboard(){
-  const abertas = state.tasks.filter(t => !t.done).length;
-  const concluidas = state.tasks.filter(t => t.done).length;
-  const postsSemana = Object.values(state.weekPosts)
-    .reduce((total, lista) => total + (Array.isArray(lista) ? lista.length : 0), 0);
+  const abertas = state.tasks.filter(t => !t.concluida).length;
+  const concluidas = state.tasks.filter(t => t.concluida).length;
+  const base = inicioDaSemana();
+  const fim = new Date(base); fim.setDate(base.getDate() + 6);
+  const isoBase = toISODate(base), isoFim = toISODate(fim);
+  const postsSemana = state.posts.filter(p => p.data >= isoBase && p.data <= isoFim);
   document.getElementById('stat-open').textContent = abertas;
   document.getElementById('stat-done').textContent = concluidas;
-  document.getElementById('stat-posts').textContent = postsSemana;
+  document.getElementById('stat-posts').textContent = postsSemana.length;
 
-  const dashPosts = document.getElementById('dash-posts');
-  const itens = [];
-  days.forEach((d, i) => {
-    (state.weekPosts[i] || []).forEach(p => itens.push({ dia: d, ...p }));
-  });
-  dashPosts.innerHTML = itens.length
-    ? '<div class="card">' + itens.map(p =>
-        '<div class="task" style="background:var(--az10)">' +
-          '<span class="tag">' + escapeHtml(p.type) + '</span>' +
-          '<span class="t-title">' + escapeHtml(p.t) + '</span>' +
-          '<span class="t-who">' + escapeHtml(p.dia) + '</span>' +
-        '</div>').join('') + '</div>'
+  const diasDaSemana = days;
+  document.getElementById('dash-posts').innerHTML = postsSemana.length
+    ? '<div class="card">' + postsSemana.map(p => {
+        const idx = days.findIndex((_, i) => toISODate(dataDoDia(i)) === p.data);
+        return '<div class="task" style="background:var(--az10)">' +
+          '<span class="tag">' + escapeHtml(p.formato) + '</span>' +
+          '<span class="t-title">' + escapeHtml(p.titulo) + '</span>' +
+          '<span class="t-who">' + escapeHtml(idx >= 0 ? diasDaSemana[idx] : p.data) + '</span>' +
+        '</div>';
+      }).join('') + '</div>'
     : '<div class="empty">Nenhuma publicação na pauta desta semana.</div>';
 }
 
@@ -419,13 +540,40 @@ function renderAll(){
   renderTasks();
   renderWeek();
   renderDashboard();
+  document.getElementById('mode-note').textContent = modoRemoto
+    ? 'Modo equipe: dados sincronizados com o Supabase.'
+    : 'Modo local: os dados ficam salvos neste navegador/dispositivo. Entre para sincronizar com a equipe.';
 }
 
 // ---------- Init ----------
-document.getElementById('mode-note').textContent =
-  'Modo local: os dados ficam salvos neste navegador/dispositivo. ' +
-  'O compartilhamento entre a equipe (Supabase) será ativado após a configuração das credenciais.';
-renderAll();
+(async function init(){
+  renderAll();
+  try {
+    const client = await initSupabase();
+    if (!client) { atualizaAuthUI(null); return; }
+    const { data: { session } } = await client.auth.getSession();
+    client.auth.onAuthStateChange(async (event, sess) => {
+      if (sess) {
+        atualizaAuthUI(sess.user.email);
+        await carregarRemoto();
+      } else {
+        modoRemoto = false;
+        state = carregarLocal();
+        atualizaAuthUI(null);
+        renderAll();
+      }
+    });
+    if (session) {
+      atualizaAuthUI(session.user.email);
+      await carregarRemoto();
+    } else {
+      atualizaAuthUI(null);
+    }
+  } catch (e) {
+    console.warn('Supabase indisponível, modo local:', e);
+    atualizaAuthUI(null);
+  }
+})();
 </script>
 </body>
 </html>
