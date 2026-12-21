@@ -150,6 +150,17 @@ create policy "meetings_atualizam_autenticados" on public.meetings
 create policy "meetings_deletam_admin" on public.meetings
   for delete to authenticated using (public.is_admin());
 
+-- ---------- Permissões SQL (GRANTs) ----------
+-- Além do RLS, o PostgREST exige grants para o role authenticated.
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.members           to authenticated;
+grant select, insert, update, delete on public.tasks             to authenticated;
+grant select, insert, update, delete on public.content_items     to authenticated;
+grant select, insert, update, delete on public.imports           to authenticated;
+grant select, insert, update, delete on public.knowledge_posts   to authenticated;
+grant select, insert, update, delete on public.meetings          to authenticated;
+grant usage on all sequences in schema public to authenticated;
+
 -- ---------- Storage ----------
 -- Bucket privado para importações (Markdown/Excel/CSV do Dept. de Conteúdo).
 insert into storage.buckets (id, name, public)
