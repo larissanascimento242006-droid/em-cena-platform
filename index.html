@@ -270,14 +270,16 @@ let modoRemoto = false; // true quando há sessão ativa
 async function initSupabase(){
   if (!supabaseCfg || !supabaseCfg.url || !supabaseCfg.anonKey) return null;
   if (!window.supabase) {
-    // Caminho EXPLICITO do build UMD (define window.supabase).
-    // A URL sem caminho pode resolver para build ESM/CJS que não expõe a global.
-    const CDNs = [
+    // Carrega o SDK do Supabase do PRÓPRIO site (vendor/supabase.js),
+    // não depender de CDN externo (que pode ser bloqueado pela rede).
+    // CDNs externos ficam como fallback.
+    const fontes = [
+      'vendor/supabase.js',
       'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
       'https://unpkg.com/@supabase/supabase-js@2/dist/umd/supabase.js'
     ];
     let loaded = false;
-    for (const url of CDNs) {
+    for (const url of fontes) {
       try {
         await new Promise((resolve, reject) => {
           const s = document.createElement('script');
@@ -287,7 +289,7 @@ async function initSupabase(){
           document.head.appendChild(s);
         });
         loaded = true; break;
-      } catch (e) { console.warn('CDN falhou:', url, e); }
+      } catch (e) { console.warn('Fonte falhou:', url, e); }
     }
     if (!loaded || !window.supabase) throw new Error('Não foi possível carregar a biblioteca do Supabase.');
   }
