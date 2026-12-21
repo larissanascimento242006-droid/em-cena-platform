@@ -236,6 +236,16 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
 
 <script src="supabase.config.js"></script>
 <script>
+// Fallback: se o config externo não carregar, usa configuração inline.
+// (A chave publishable é pública por design; RLS protege os dados.)
+if (!window.EM_CENA_SUPABASE) {
+  window.EM_CENA_SUPABASE = {
+    url: 'https://ukwmfweotahvplstpecj.supabase.co',
+    anonKey: 'sb_publishable_FTqIMD9FMUGeWpxo6j39DA_k2e_L2tL'
+  };
+}
+</script>
+<script>
 'use strict';
 
 // ---------- Utilidades ----------
@@ -260,12 +270,22 @@ let modoRemoto = false; // true quando há sessão ativa
 async function initSupabase(){
   if (!supabaseCfg || !supabaseCfg.url || !supabaseCfg.anonKey) return null;
   if (!window.supabase) {
-    await new Promise((resolve, reject) => {
-      const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
-      s.onload = resolve; s.onerror = reject;
-      document.head.appendChild(s);
-    });
+    const CDNs = [
+      'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2',
+      'https://unpkg.com/@supabase/supabase-js@2'
+    ];
+    let loaded = false;
+    for (const url of CDNs) {
+      try {
+        await new Promise((resolve, reject) => {
+          const s = document.createElement('script');
+          s.src = url; s.onload = resolve; s.onerror = reject;
+          document.head.appendChild(s);
+        });
+        loaded = true; break;
+      } catch (e) { console.warn('CDN falhou:', url, e); }
+    }
+    if (!loaded) throw new Error('Não foi possível carregar a biblioteca do Supabase (CDN).');
   }
   supabase = window.supabase.createClient(supabaseCfg.url, supabaseCfg.anonKey);
   return supabase;
@@ -573,7 +593,7 @@ function renderAll(){
     console.warn('Supabase indisponível:', e);
     atualizaAuthUI(null);
     document.getElementById('auth-status').textContent =
-      'Falha ao carregar a conexão Supabase — verifique sua internet e recarregue a página (Ctrl+F5).';
+      'Falha ao conectar: ' + (e && e.message ? e.message : 'erro desconhecido');
     document.getElementById('mode-note').textContent =
       'Não foi possível iniciar a conexão com o Supabase. Os dados continuam salvos apenas neste dispositivo.';
   }
