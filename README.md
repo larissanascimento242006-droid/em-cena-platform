@@ -6,8 +6,9 @@ Plataforma interna para a equipe de mídia da igreja **EM CENA**. Construída co
 
 - **Início** — visão geral da semana: publicações no ar, tarefas abertas, próximo culto
 - **Pauta de conteúdo** — calendário editorial semanal clicável
-- **Estúdio de artes** — gerador de posts/stories com a identidade da marca, com download em PNG alta resolução (1080×1080 e 1080×1920)
 - **Equipe & tarefas** — quadro de tarefas por responsável
+
+As artes da igreja são produzidas no **Canva**, com a identidade visual da EM CENA.
 
 ## Como usar
 
