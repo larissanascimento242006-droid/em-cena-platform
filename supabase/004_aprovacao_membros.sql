@@ -1,5 +1,6 @@
 -- Migration 004 — Aprovação de membros (porta de entrada com approval admin)
 -- Execute no SQL Editor do Supabase DEPOIS das migrations anteriores.
+-- IDEMPOTENTE: seguro para rodar múltiplas vezes (usa DROP IF EXISTS antes de CREATE).
 
 -- 1. Coluna de status de acesso em members
 alter table public.members add column if not exists status text not null default 'pendente'
@@ -43,56 +44,70 @@ as $$
   );
 $$;
 
--- 4. Atualiza policies: apenas membros ATIVOS acessam dados da plataforma
+-- 4. Policies — DROP IF EXISTS antes de cada CREATE (idempotente)
+
 -- members: usuário lê o próprio registro; admin gerencia todos
 drop policy if exists "members_leem_autenticados" on public.members;
+drop policy if exists "members_leem_proprio_ou_admin" on public.members;
 create policy "members_leem_proprio_ou_admin" on public.members
   for select to authenticated
   using (id = auth.uid() or public.is_admin());
 
 -- tasks: só membros ativos
 drop policy if exists "tasks_leem_autenticados" on public.tasks;
+drop policy if exists "tasks_leem_ativos" on public.tasks;
 create policy "tasks_leem_ativos" on public.tasks
   for select to authenticated using (public.is_active_member());
 drop policy if exists "tasks_inserem_autenticados" on public.tasks;
+drop policy if exists "tasks_inserem_ativos" on public.tasks;
 create policy "tasks_inserem_ativos" on public.tasks
   for insert to authenticated with check (public.is_active_member());
 drop policy if exists "tasks_atualizam_autenticados" on public.tasks;
+drop policy if exists "tasks_atualizam_ativos" on public.tasks;
 create policy "tasks_atualizam_ativos" on public.tasks
   for update to authenticated using (public.is_active_member()) with check (public.is_active_member());
 
 -- content_items: só membros ativos
 drop policy if exists "content_leem_autenticados" on public.content_items;
+drop policy if exists "content_leem_ativos" on public.content_items;
 create policy "content_leem_ativos" on public.content_items
   for select to authenticated using (public.is_active_member());
 drop policy if exists "content_inserem_autenticados" on public.content_items;
+drop policy if exists "content_inserem_ativos" on public.content_items;
 create policy "content_inserem_ativos" on public.content_items
   for insert to authenticated with check (public.is_active_member());
 drop policy if exists "content_atualizam_autenticados" on public.content_items;
+drop policy if exists "content_atualizam_ativos" on public.content_items;
 create policy "content_atualizam_ativos" on public.content_items
   for update to authenticated using (public.is_active_member()) with check (public.is_active_member());
 
 -- imports: só membros ativos enviam/leem; aprovação só admin
 drop policy if exists "imports_leem_autenticados" on public.imports;
+drop policy if exists "imports_leem_ativos" on public.imports;
 create policy "imports_leem_ativos" on public.imports
   for select to authenticated using (public.is_active_member());
 drop policy if exists "imports_inserem_autenticados" on public.imports;
+drop policy if exists "imports_inserem_ativos" on public.imports;
 create policy "imports_inserem_ativos" on public.imports
   for insert to authenticated with check (public.is_active_member());
 
 -- knowledge_posts: membros ativos leem publicados; escrita só admin
 drop policy if exists "knowledge_leem_publicados" on public.knowledge_posts;
+drop policy if exists "knowledge_leem_ativos" on public.knowledge_posts;
 create policy "knowledge_leem_ativos" on public.knowledge_posts
   for select to authenticated using (publicado or public.is_admin() or public.is_active_member());
 
 -- meetings: só membros ativos
 drop policy if exists "meetings_leem_autenticados" on public.meetings;
+drop policy if exists "meetings_leem_ativos" on public.meetings;
 create policy "meetings_leem_ativos" on public.meetings
   for select to authenticated using (public.is_active_member());
 drop policy if exists "meetings_inserem_autenticados" on public.meetings;
+drop policy if exists "meetings_inserem_ativos" on public.meetings;
 create policy "meetings_inserem_ativos" on public.meetings
   for insert to authenticated with check (public.is_active_member());
 drop policy if exists "meetings_atualizam_autenticados" on public.meetings;
+drop policy if exists "meetings_atualizam_ativos" on public.meetings;
 create policy "meetings_atualizam_ativos" on public.meetings
   for update to authenticated using (public.is_active_member()) with check (public.is_active_member());
 
