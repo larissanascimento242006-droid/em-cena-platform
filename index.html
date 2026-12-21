@@ -70,20 +70,7 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
 .post-chip{background:var(--mf);color:var(--az);font-size:11px;font-weight:500;border-radius:8px;padding:5px 8px;margin-bottom:5px;line-height:1.3}
 .post-chip.reel{background:var(--az);color:var(--mf)}
 
-/* Estúdio de arte */
-.studio{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
-@media(max-width:900px){.studio{grid-template-columns:1fr}.sidebar{display:none}}
-.art-preview{aspect-ratio:1;border-radius:20px;position:relative;overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding:28px}
-.art-preview.story{aspect-ratio:9/16;max-width:320px;margin:0 auto}
-.art-preview .ec-watermark{position:absolute;top:20px;right:20px;width:52px;opacity:.9}
-.art-preview .a-title{font-family:"Bricolage Grotesque";font-weight:700;font-size:30px;line-height:1.05;margin-bottom:8px;position:relative;z-index:1}
-.art-preview .a-sub{font-size:13px;opacity:.85;position:relative;z-index:1}
-.art-preview .a-foot{position:absolute;bottom:20px;left:28px;font-size:10px;letter-spacing:.14em;text-transform:uppercase;opacity:.6}
-.art-preview .shape-deco{position:absolute;border-radius:24px;opacity:.16}
 .field{margin-bottom:14px}
-.tpl-row{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
-.tpl-btn{padding:8px 14px;border-radius:10px;font-size:13px;font-weight:700;background:var(--az80);color:var(--mf)}
-.tpl-btn.sel{background:var(--mf);color:var(--az)}
 
 /* Botões */
 .btn-primary{background:var(--mf);color:var(--az)}
@@ -105,9 +92,6 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
     <button class="nav-btn" data-page="pauta">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M8 2v4M16 2v4M3 10h18"/></svg>
       Pauta de conteúdo</button>
-    <button class="nav-btn" data-page="estudio">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/><circle cx="11" cy="11" r="2"/></svg>
-      Estúdio de artes</button>
     <button class="nav-btn" data-page="equipe">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
       Equipe & tarefas</button>
@@ -125,7 +109,7 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
         <div class="card stat"><span class="label">No ar esta semana</span><div class="num">8</div><span class="note">publicações e reels agendados</span></div>
         <div class="card stat az"><span class="label">Tarefas abertas</span><div class="num">5</div><span class="note">2 para hoje</span></div>
         <div class="card stat"><span class="label">Próximo culto</span><div class="num" style="font-size:30px">Dom · 18h</span></div><span class="note">Culto de celebração</span></div>
-        <div class="card stat az"><span class="label">Artes no banco</span><div class="num">24</div><span class="note">prontas para usar</span></div>
+        <div class="card stat az"><span class="label">Artes da igreja</span><div class="num">24</div><span class="note">prontas no Canva</span></div>
       </div>
       <div class="grid g2">
         <div>
@@ -160,51 +144,6 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
           <div class="field" style="grid-column:1/-1"><label class="label">O que será publicado?</label><input id="np-title" placeholder="Ex: Testemunho da semana"></div>
         </div>
         <button class="btn-primary mt" onclick="addPost()">Adicionar à pauta</button>
-      </div>
-    </section>
-
-    <!-- ESTUDIO -->
-    <section class="page" id="page-estudio">
-      <div class="page-head">
-        <span class="label" style="color:var(--az30)">Gerador de artes · identidade EM CENA</span>
-        <h1>Estúdio de artes</h1>
-        <p>Crie publicações e stories com a cara da EM CENA em segundos. Baixe o PNG e publique.</p>
-      </div>
-      <div class="studio">
-        <div>
-          <div class="tpl-row" id="tpl-row">
-            <button class="tpl-btn sel" data-tpl="verse">Versículo</button>
-            <button class="tpl-btn" data-tpl="event">Evento</button>
-            <button class="tpl-btn" data-tpl="quote">Citação</button>
-            <button class="tpl-btn" data-tpl="worship">Louvor</button>
-          </div>
-          <div class="field"><label class="label">Título da arte</label><input id="a-title" value="O Senhor é o meu pastor"></div>
-          <div class="field"><label class="label">Subtítulo / referência</label><input id="a-sub" value="Salmos 23 · Sl 23:1"></div>
-          <div class="field"><label class="label">Cor de fundo</label>
-            <div class="tpl-row" id="color-row">
-              <button class="tpl-btn sel" data-bg="#012168" data-fg="#F4EADD" style="background:#012168;color:#F4EADD;border:1px solid #32497F">Azul</button>
-              <button class="tpl-btn" data-bg="#F4EADD" data-fg="#012168" style="background:#F4EADD;color:#012168">Marfim</button>
-              <button class="tpl-btn" data-bg="#32497F" data-fg="#F4EADD" style="background:#32497F;color:#F4EADD">Azul 80</button>
-            </div>
-          </div>
-          <div class="field"><label class="label">Formato</label>
-            <div class="tpl-row" id="format-row">
-              <button class="tpl-btn sel" data-fmt="post">Post 1:1</button>
-              <button class="tpl-btn" data-fmt="story">Story 9:16</button>
-            </div>
-          </div>
-          <button class="btn-primary" onclick="downloadArt()">⬇ Baixar arte (PNG)</button>
-        </div>
-        <div>
-          <div class="art-preview" id="art-preview">
-            <svg class="ec-watermark" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg"><rect width="100" height="100" rx="24" fill="none" stroke="currentColor" stroke-width="4"/><path d="M30 62 V38 h30 M30 50 h24 M62 38 v24" stroke="currentColor" stroke-width="9" stroke-linecap="round" fill="none"/></svg>
-            <div class="shape-deco" style="width:200px;height:200px;background:currentColor;top:-60px;right:-60px"></div>
-            <div class="shape-deco" style="width:120px;height:120px;background:currentColor;bottom:80px;left:-40px"></div>
-            <div class="a-title" id="pv-title">O Senhor é o meu pastor</div>
-            <div class="a-sub" id="pv-sub">Salmos 23 · Sl 23:1</div>
-            <div class="a-foot">EM CENA · Equipe de mídia</div>
-          </div>
-        </div>
       </div>
     </section>
 
@@ -312,95 +251,10 @@ function addPost(){
   renderWeek();
 }
 
-// ---------- Estúdio ----------
-let artState={bg:'#012168',fg:'#F4EADD',fmt:'post',tpl:'verse'};
-document.querySelectorAll('#tpl-row .tpl-btn').forEach(b=>{
-  b.onclick=()=>{
-    document.querySelectorAll('#tpl-row .tpl-btn').forEach(x=>x.classList.remove('sel'));
-    b.classList.add('sel'); artState.tpl=b.dataset.tpl;
-    const presets={
-      verse:['O Senhor é o meu pastor','Salmos 23 · Sl 23:1'],
-      event:['Noite de Adoração','Sábado · 19h · Auditório'],
-      quote:['"Fé é a certeza do que esperamos."','Hebreus 11:1'],
-      worship:['Adoração em cena','dom · 18h · ao vivo'],
-    };
-    const p=presets[artState.tpl];
-    document.getElementById('a-title').value=p[0];
-    document.getElementById('a-sub').value=p[1];
-    updatePreview();
-  };
-});
-document.querySelectorAll('#color-row .tpl-btn').forEach(b=>{
-  b.onclick=()=>{
-    document.querySelectorAll('#color-row .tpl-btn').forEach(x=>x.classList.remove('sel'));
-    b.classList.add('sel');
-    artState.bg=b.dataset.bg; artState.fg=b.dataset.fg;
-    updatePreview();
-  };
-});
-document.querySelectorAll('#format-row .tpl-btn').forEach(b=>{
-  b.onclick=()=>{
-    document.querySelectorAll('#format-row .tpl-btn').forEach(x=>x.classList.remove('sel'));
-    b.classList.add('sel'); artState.fmt=b.dataset.fmt;
-    updatePreview();
-  };
-});
-function updatePreview(){
-  const pv=document.getElementById('art-preview');
-  pv.style.background=artState.bg; pv.style.color=artState.fg;
-  pv.classList.toggle('story',artState.fmt==='story');
-  document.getElementById('pv-title').textContent=document.getElementById('a-title').value||'Seu título aqui';
-  document.getElementById('pv-sub').textContent=document.getElementById('a-sub').value;
-}
-document.getElementById('a-title').oninput=updatePreview;
-document.getElementById('a-sub').oninput=updatePreview;
-
-function downloadArt(){
-  // Renderiza a arte em canvas para exportar PNG
-  const W=artState.fmt==='story'?1080:1080, H=artState.fmt==='story'?1920:1080;
-  const c=document.createElement('canvas'); c.width=W; c.height=H;
-  const x=c.getContext('2d');
-  x.fillStyle=artState.bg; x.fillRect(0,0,W,H);
-  // decos
-  x.globalAlpha=.16; x.fillStyle=artState.fg;
-  x.beginPath(); x.roundRect(W-320,-120,420,420,48); x.fill();
-  x.beginPath(); x.roundRect(-80,H-420,260,260,48); x.fill();
-  x.globalAlpha=1;
-  // watermark EC
-  x.strokeStyle=artState.fg; x.lineWidth=10; x.lineCap='round';
-  const s=90, ox=W-160, oy=80;
-  x.strokeRect(ox,oy,s,s);
-  x.beginPath();
-  x.moveTo(ox+s*.3,oy+s*.62); x.lineTo(ox+s*.3,oy+s*.38); x.lineTo(ox+s*.7,oy+s*.38);
-  x.moveTo(ox+s*.3,oy+s*.5); x.lineTo(ox+s*.55,oy+s*.5);
-  x.moveTo(ox+s*.62,oy+s*.38); x.lineTo(ox+s*.62,oy+s*.62);
-  x.stroke();
-  // texts
-  const title=document.getElementById('a-title').value||'Seu título';
-  const sub=document.getElementById('a-sub').value;
-  x.fillStyle=artState.fg;
-  x.textAlign='left';
-  const maxW=W-160;
-  let fs=artState.fmt==='story'?84:72;
-  x.font=`700 ${fs}px "Bricolage Grotesque",sans-serif`;
-  const words=title.split(' '); let lines=[],line='';
-  for(const w of words){const test=line+w+' '; if(x.measureText(test).width>maxW&&line){lines.push(line);line=w+' '}else line=test;}
-  lines.push(line);
-  const lh=fs*1.12; let ty=H-260-lines.length*lh;
-  lines.forEach(l=>{x.fillText(l,80,ty);ty+=lh;});
-  x.font=`400 36px "DM Sans",sans-serif`; x.globalAlpha=.85;
-  x.fillText(sub,80,H-180);
-  x.globalAlpha=.6; x.font=`500 24px "DM Sans",sans-serif`;
-  x.fillText('EM CENA · EQUIPE DE MÍDIA',80,H-90);
-  const a=document.createElement('a');
-  a.download='em-cena-arte.png'; a.href=c.toDataURL('image/png'); a.click();
-}
-
 // ---------- Init ----------
 renderTasks(document.getElementById('dash-tasks'),true);
 renderTasks(document.getElementById('team-tasks'),false);
 renderWeek();
-updatePreview();
 </script>
 </body>
 </html>
