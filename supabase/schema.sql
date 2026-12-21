@@ -17,6 +17,7 @@ create table if not exists public.tasks (
   id uuid primary key default gen_random_uuid(),
   titulo text not null,
   responsavel_id uuid references public.members(id) on delete set null,
+  responsavel_nome text,
   concluida boolean not null default false,
   criado_por uuid references auth.users(id) on delete set null,
   criado_em timestamptz not null default now()
