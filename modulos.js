@@ -146,6 +146,10 @@ function mcRegistrosDeTabelaTexto(texto){
   const delimitador = linhas[indice].includes('\t') ? '\t' : '|';
   const headers = linhas[indice].split(delimitador).map(h => h.trim().replace(/^\||\|$/g, '')).filter(Boolean);
   if (headers.length < 2) return [];
+  const normalizados = headers.map(mcNormalizar);
+  const temId = normalizados.some(h => ['id', 'id do conteudo', 'content id', 'referencia do conteudo'].includes(h));
+  const temTemaEData = normalizados.includes('tema') && normalizados.includes('data');
+  if (!temId && !temTemaEData) return [];
   return linhas.slice(indice + 1).filter(l => !/^\s*\|?\s*:?-{3,}/.test(l)).map(l => {
     const cols = l.split(delimitador).map(c => c.trim().replace(/^\||\|$/g, ''));
     const registro = {};
@@ -232,12 +236,21 @@ function mcParseGanchosTexto(texto){
   }));
 }
 function mcRegistrosDeTexto(texto, categoria){
+  if (categoria === 'roteiro') {
+    const roteiros = mcParseRoteiros(texto);
+    if (roteiros.length) return roteiros;
+  }
+  if (categoria === 'legenda') {
+    const legendas = mcParseLegendas(texto);
+    if (legendas.length) return legendas;
+  }
+  if (categoria === 'direcao_arte' && mcSecoesPorID(texto).secoes.length) return mcParseDirecaoArte(texto);
   const tabela = mcRegistrosDeTabelaTexto(texto);
   if (tabela.length) return tabela;
+  if (categoria === 'gancho') return mcParseGanchosTexto(texto);
   if (categoria === 'roteiro') return mcParseRoteiros(texto);
   if (categoria === 'legenda') return mcParseLegendas(texto);
   if (categoria === 'direcao_arte') return mcParseDirecaoArte(texto);
-  if (categoria === 'gancho') return mcParseGanchosTexto(texto);
   const { secoes } = mcSecoesPorID(texto);
   if (secoes.length) return secoes.map(s => ({ ID: s.id, Tema: s.titulo, _texto_completo: s.texto }));
   return mcParseMarkdownGenerico(texto);
@@ -435,7 +448,7 @@ async function processarImportacaoEstruturada(){
   let mensagem = 'Importação finalizada: ' + resumo.criados + ' novo(s) e ' + resumo.atualizados + ' atualizado(s).';
   if (resumo.semVinculo.length) mensagem += ' Sem vínculo com o calendário: ' + [...new Set(resumo.semVinculo)].join(', ') + '. Importe o calendário primeiro.';
   if (resumo.semConteudo) mensagem += ' ' + resumo.semConteudo + ' registro(s) sem texto.';
-  if (resumo.semRegistro) mensagem += ' ' + resumo.semRegistro + ' arquivo(s) sem registros organizados.';
+  if (resumo.semRegistro) mensagem += ' ' + resumo.semRegistro + ' arquivo(s) sem registros organizados. Confira se há IDs como VIR-001; PDFs escaneados precisam de Excel, CSV ou Markdown.';
   if (resumo.erros.length) mensagem += ' Falhas: ' + resumo.erros.join(' | ');
   msg.textContent = mensagem;
   await recarregar();
