@@ -138,17 +138,14 @@
       <div class="page-head">
         <span class="label" style="color:var(--az30)">Materiais do Departamento de Conteúdo</span>
         <h1>Importação de materiais</h1>
-        <p>Envie arquivos Markdown, Excel ou CSV produzidos pelo Departamento de Conteúdo. A prévia será revisada antes da importação.</p>
+        <p>Selecione um arquivo Markdown, Excel ou CSV produzido pelo Departamento de Conteúdo. O conteúdo será importado automaticamente para a produção, pulando duplicados.</p>
       </div>
       <div class="card">
         <div class="field">
           <label class="label" for="imp-arquivo">Selecionar arquivo</label>
           <input id="imp-arquivo" type="file" accept=".md,.markdown,.xlsx,.xls,.csv" style="padding:8px">
         </div>
-        <div class="note">Formatos aceitos: .md, .xlsx, .xls, .csv. O processamento é feito no seu dispositivo; o arquivo original é preservado no armazenamento privado.</div>
-        <div class="row mt">
-          <button class="btn-primary" id="imp-processar">Processar arquivo</button>
-        </div>
+        <div class="note">Formatos aceitos: .md, .xlsx, .xls, .csv. Ao selecionar o arquivo, o conteúdo é processado e importado automaticamente.</div>
         <div class="note mt" id="imp-msg"></div>
       </div>
       <div id="imp-previa" class="mt" style="display:none"></div>
