@@ -501,7 +501,8 @@ document.getElementById('pr-cancelar').addEventListener('click', limparFormDeman
 // ---------- PAUTA / CALENDÁRIO ----------
 function postChipHtml(p, prazo){
   const icone = p.formato === 'REEL' ? '🎬' : p.formato === 'AO VIVO' ? '🔴' : p.formato === 'STORY' ? '📱' : '⬜';
-  return '<div class="post-chip ' + (prazo ? 'prazo' : (p.formato === 'REEL' || p.formato === 'AO VIVO' ? 'reel' : '')) + '" data-demand="' + escapeHtml(p.id) + '">' +
+  const formatoClasse = p.formato === 'REEL' || p.formato === 'AO VIVO' ? 'reel' : p.formato === 'STORY' ? 'story' : 'post';
+  return '<div class="post-chip ' + (prazo ? 'prazo' : formatoClasse) + '" data-demand="' + escapeHtml(p.id) + '">' +
     (prazo ? '📌 ' : icone + ' ') + escapeHtml(p.titulo) + '</div>';
 }
 function abrirDemanda(id){
