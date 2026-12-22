@@ -577,7 +577,16 @@ function renderAll(){
 }
 
 // ---------- IMPORTAÇÃO DE MATERIAIS ----------
-let importArquivoFile = null;
+// Fluxo simples e automático: ao selecionar o arquivo, o conteúdo é
+// processado e importado para a produção, pulando duplicados.
+
+function sanitizarNomeArquivo(nome){
+  return String(nome)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/[^a-zA-Z0-9._-]/g, '')
+    .toLowerCase();
+}
 
 function detectarTipoArquivo(nome){
   const ext = nome.split('.').pop().toLowerCase();
@@ -600,7 +609,6 @@ function parseCSV(texto){
 }
 
 function parseMarkdown(texto){
-  // Extrai headings e linhas de texto como registros simples
   const linhas = texto.split(/\r?\n/);
   const registros = [];
   let atual = null;
@@ -621,19 +629,27 @@ function parseExcel(buffer){
   if (!window.XLSX) throw new Error('Biblioteca de Excel não carregada.');
   const wb = window.XLSX.read(buffer, { type: 'array' });
   const primeira = wb.Sheets[wb.SheetNames[0]];
-  const dados = window.XLSX.utils.sheet_to_json(primeira, { defval: '' });
-  return dados;
+  return window.XLSX.utils.sheet_to_json(primeira, { defval: '' });
 }
 
-async function processarArquivoImportacao(){
+// Extrai o título de um registro importado (tenta várias chaves comuns)
+function extrairTitulo(r){
+  for (const k of ['titulo','Title','título','Tema','nome','Nome','title']) {
+    if (r[k]) return String(r[k]).trim();
+  }
+  return '';
+}
+
+async function processarEImportar(){
   const input = document.getElementById('imp-arquivo');
   const msg = document.getElementById('imp-msg');
   const file = input.files[0];
-  if (!file) { msg.textContent = 'Selecione um arquivo primeiro.'; return; }
+  if (!file) return;
   const tipo = detectarTipoArquivo(file.name);
   if (!tipo) { msg.textContent = 'Formato não suportado. Use .md, .xlsx, .xls ou .csv.'; return; }
   msg.textContent = 'Processando ' + file.name + '...';
   try {
+    // 1. Lê e interpreta o arquivo (localmente)
     let registros = [];
     if (tipo === 'csv' || tipo === 'markdown') {
       const texto = await file.text();
@@ -643,126 +659,61 @@ async function processarArquivoImportacao(){
       registros = parseExcel(buffer);
     }
     if (!registros.length) { msg.textContent = 'Nenhum registro encontrado no arquivo.'; return; }
-    importArquivoFile = file;
-    importAtual = { tipo, nome: file.name, registros, duplicados: [] };
-    detectarDuplicacoes();
-    renderPreviaImportacao();
-    msg.textContent = registros.length + ' registro(s) encontrado(s). Revise a prévia abaixo.';
-  } catch (e) {
-    msg.textContent = 'Erro ao processar: ' + e.message;
-  }
-}
 
-function detectarDuplicacoes(){
-  if (!importAtual) return;
-  const titulosExistentes = new Set(state.posts.map(p => (p.titulo || '').toLowerCase().trim()));
-  importAtual.duplicados = importAtual.registros
-    .map((r, i) => ({ i, titulo: (r.titulo || r.Title || r.título || r.nome || '').toString() }))
-    .filter(r => r.titulo && titulosExistentes.has(r.titulo.toLowerCase().trim()));
-}
+    // 2. Identifica duplicados (título já existente na produção)
+    const titulosExistentes = new Set(state.posts.map(p => (p.titulo || '').toLowerCase().trim()));
 
-function renderPreviaImportacao(){
-  const container = document.getElementById('imp-previa');
-  if (!importAtual) { container.style.display = 'none'; return; }
-  container.style.display = '';
-  const regs = importAtual.registros;
-  // Coleta todas as chaves para as colunas da tabela
-  const colunas = [...new Set(regs.flatMap(r => Object.keys(r)))];
-  const dupSet = new Set(importAtual.duplicados.map(d => d.i));
-  let html = '<div class="card"><h3 style="margin-bottom:10px">Prévia da importação (' + regs.length + ' registro(s))</h3>';
-  if (importAtual.duplicados.length) {
-    html += '<div class="note" style="color:#b00;margin-bottom:10px">⚠ ' + importAtual.duplicados.length + ' registro(s) podem estar duplicados (título já existente na produção).</div>';
-  }
-  html += '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px"><thead><tr>' +
-    '<th style="text-align:left;padding:6px">#</th>' +
-    colunas.map(c => '<th style="text-align:left;padding:6px">' + escapeHtml(c) + '</th>').join('') +
-    '</tr></thead><tbody>';
-  regs.forEach((r, i) => {
-    html += '<tr style="' + (dupSet.has(i) ? 'background:#fff3cd' : '') + '">' +
-      '<td style="padding:6px">' + (i + 1) + (dupSet.has(i) ? ' ⚠' : '') + '</td>' +
-      colunas.map(c => '<td style="padding:6px;border-top:1px solid var(--az10)">' + escapeHtml(r[c]) + '</td>').join('') +
-      '</tr>';
-  });
-  html += '</tbody></table></div>';
-  html += '<div class="note mt">Campos ausentes devem ser preenchidos manualmente após a importação, se necessário. Nada será criado automaticamente a partir de roteiros ou orientações.</div>';
-  html += '<div class="row mt">' +
-    '<button class="btn-primary" id="imp-aprovar">Aprovar importação</button>' +
-    '<button class="btn-az" id="imp-cancelar">Cancelar</button>' +
-    '</div><div class="note mt" id="imp-aprovar-msg"></div></div>';
-  container.innerHTML = html;
-  document.getElementById('imp-aprovar').addEventListener('click', aprovarImportacao);
-  document.getElementById('imp-cancelar').addEventListener('click', cancelarImportacao);
-}
-
-// Sanitiza nome de arquivo para uso seguro em keys do Storage
-// (remove acentos, espaços e caracteres especiais que invalidam a key)
-function sanitizarNomeArquivo(nome){
-  return String(nome)
-    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
-    .replace(/\s+/g, '-')
-    .replace(/[^a-zA-Z0-9._-]/g, '')
-    .toLowerCase();
-}
-
-async function aprovarImportacao(){
-  if (!importAtual || !importArquivoFile) return;
-  const msg = document.getElementById('imp-aprovar-msg');
-  msg.textContent = 'Importando...';
-  try {
-    // 1. Upload do arquivo original para o bucket privado 'imports'
+    // 3. Upload do arquivo original para o Storage (bucket privado)
     const { data: { user } } = await supabaseClient.auth.getUser();
-    const nomeSeguro = sanitizarNomeArquivo(importArquivoFile.name);
+    const nomeSeguro = sanitizarNomeArquivo(file.name);
     const path = 'imports/' + (user ? user.id : 'anon') + '/' + Date.now() + '-' + nomeSeguro;
-    const { error: upError } = await supabaseClient.storage.from('imports').upload(path, importArquivoFile);
-    if (upError) throw new Error('Falha no upload: ' + upError.message);
-    // 2. Registra a importação
+    msg.textContent = 'Enviando arquivo...';
+    const { error: upError } = await supabaseClient.storage.from('imports').upload(path, file);
+    if (upError) throw new Error('Falha no upload do arquivo: ' + upError.message);
+
+    // 4. Registra a importação
     const { data: imp, error: impError } = await supabaseClient.from('imports').insert({
-      arquivo_nome: importArquivoFile.name,
+      arquivo_nome: file.name,
       arquivo_path: path,
-      tipo: importAtual.tipo,
+      tipo,
       enviado_por: user ? user.id : null,
       status: 'aprovado',
-      dados_json: importAtual.registros,
+      dados_json: registros,
       itens_criados: 0
     }).select().single();
     if (impError) throw new Error('Falha ao registrar importação: ' + impError.message);
-    // 3. Cria content_items para registros NÃO duplicados
-    const dupSet = new Set(importAtual.duplicados.map(d => d.i));
-    let criados = 0;
-    for (let i = 0; i < importAtual.registros.length; i++) {
-      if (dupSet.has(i)) continue; // pula duplicados
-      const r = importAtual.registros[i];
-      const titulo = (r.titulo || r.Title || r.título || r.nome || '').toString().trim();
-      if (!titulo) continue; // sem título, pula e sinaliza
+
+    // 5. Cria itens na produção (pula duplicados e registros sem título)
+    let criados = 0, duplicados = 0, semTitulo = 0;
+    for (const r of registros) {
+      const titulo = extrairTitulo(r);
+      if (!titulo) { semTitulo++; continue; }
+      if (titulosExistentes.has(titulo.toLowerCase())) { duplicados++; continue; }
       const { error } = await supabaseClient.from('content_items').insert({
         titulo,
-        descricao: (r.descricao || r.Description || r.descrição || '').toString() || null,
+        descricao: (r.descricao || r.Description || r.descrição || r.Objetivo || '').toString() || null,
         formato: 'POST',
         status: 'nao_iniciada',
-        origem: 'importacao:' + importAtual.tipo
+        origem: 'importacao:' + tipo
       });
-      if (!error) criados++;
+      if (!error) criados++; 
     }
-    // 4. Atualiza itens_criados
+
+    // 6. Atualiza contador da importação
     await supabaseClient.from('imports').update({ itens_criados: criados }).eq('id', imp.id);
-    msg.textContent = 'Importação concluída: ' + criados + ' item(ns) criado(s) na produção. Duplicados foram ignorados.';
-    importAtual = null; importArquivoFile = null;
-    document.getElementById('imp-previa').style.display = 'none';
-    document.getElementById('imp-arquivo').value = '';
+
+    msg.textContent = 'Importação concluída: ' + criados + ' item(ns) adicionado(s) à produção' +
+      (duplicados ? ' · ' + duplicados + ' duplicado(s) ignorado(s)' : '') +
+      (semTitulo ? ' · ' + semTitulo + ' sem título (preencher manualmente)' : '') + '.';
+    input.value = '';
     await recarregar();
   } catch (e) {
     msg.textContent = 'Erro: ' + e.message;
   }
 }
 
-function cancelarImportacao(){
-  importAtual = null; importArquivoFile = null;
-  document.getElementById('imp-previa').style.display = 'none';
-  document.getElementById('imp-arquivo').value = '';
-  document.getElementById('imp-msg').textContent = 'Importação cancelada.';
-}
-
-document.getElementById('imp-processar').addEventListener('click', processarArquivoImportacao);
+// Processa automaticamente ao selecionar o arquivo
+document.getElementById('imp-arquivo').addEventListener('change', processarEImportar);
 
 // ---------- CENTRAL DE CONHECIMENTO ----------
 function renderConhecimento(){
