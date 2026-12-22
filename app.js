@@ -33,6 +33,9 @@ let importAtual = null; // dados da importação em revisão
 let conhecimentoEditandoId = null;
 let membroEditandoId = null;
 let demandaEditandoId = null;
+let calendarView = 'month';
+let calendarCursor = new Date();
+calendarCursor.setDate(1);
 
 function carregarLocal(){
   try {
@@ -77,6 +80,22 @@ function dataDoDia(idx){
   const base = inicioDaSemana();
   const d = new Date(base); d.setDate(base.getDate() + idx);
   return d;
+}
+function rotuloMes(d){
+  const texto = d.toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' });
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+function formatarDataISO(iso){
+  if (!iso) return '';
+  const partes = String(iso).split('-');
+  return partes.length === 3 ? partes[2] + '/' + partes[1] + '/' + partes[0] : String(iso);
+}
+function ordenarPorData(itens, campo){
+  return itens.slice().sort((a, b) => {
+    const da = a[campo] || '9999-12-31';
+    const db = b[campo] || '9999-12-31';
+    return da.localeCompare(db) || String(a.titulo || '').localeCompare(String(b.titulo || ''), 'pt-BR');
+  });
 }
 
 // ---------- Gate de entrada e controle de acesso ----------
@@ -177,6 +196,11 @@ function mostrarPagina(nome){
 }
 document.querySelectorAll('.nav-btn').forEach(btn => {
   btn.addEventListener('click', () => mostrarPagina(btn.dataset.page));
+});
+document.getElementById('dash-importar').addEventListener('click', () => mostrarPagina('importacao'));
+document.getElementById('dash-exportar').addEventListener('click', () => {
+  mostrarPagina('pauta');
+  document.getElementById('export-card').scrollIntoView({ behavior: 'smooth', block: 'center' });
 });
 
 // ---------- Tarefas ----------
@@ -475,6 +499,23 @@ document.getElementById('pr-salvar').addEventListener('click', salvarDemanda);
 document.getElementById('pr-cancelar').addEventListener('click', limparFormDemanda);
 
 // ---------- PAUTA / CALENDÁRIO ----------
+function postChipHtml(p, prazo){
+  const icone = p.formato === 'REEL' ? '🎬' : p.formato === 'AO VIVO' ? '🔴' : p.formato === 'STORY' ? '📱' : '⬜';
+  return '<div class="post-chip ' + (prazo ? 'prazo' : (p.formato === 'REEL' || p.formato === 'AO VIVO' ? 'reel' : '')) + '" data-demand="' + escapeHtml(p.id) + '">' +
+    (prazo ? '📌 ' : icone + ' ') + escapeHtml(p.titulo) + '</div>';
+}
+function abrirDemanda(id){
+  if (isAdmin()) { mostrarPagina('producao'); editarDemanda(id); }
+  else { mostrarPagina('producao'); }
+}
+function bindCalendarChips(containerId){
+  document.getElementById(containerId).querySelectorAll('[data-demand]').forEach(chip => {
+    chip.addEventListener('click', e => {
+      e.stopPropagation();
+      abrirDemanda(chip.dataset.demand);
+    });
+  });
+}
 function renderWeek(){
   const hoje = new Date();
   const hojeIdx = (hoje.getDay() + 6) % 7;
@@ -482,37 +523,74 @@ function renderWeek(){
   document.getElementById('week-grid').innerHTML = days.map((d, i) => {
     const data = new Date(base); data.setDate(base.getDate() + i);
     const iso = toISODate(data);
-    // Publicações e prazos de produção no dia
-    const posts = state.posts.filter(p => p.data === iso).map(p =>
-      '<div class="post-chip ' + (p.formato === 'REEL' || p.formato === 'AO VIVO' ? 'reel' : '') + '" data-demand="' + escapeHtml(p.id) + '" style="cursor:pointer">' +
-        (p.formato === 'REEL' ? '🎬' : p.formato === 'AO VIVO' ? '🔴' : p.formato === 'STORY' ? '📱' : '⬜') +
-        ' ' + escapeHtml(p.titulo) + '</div>'
-    ).join('');
-    const prazos = state.posts.filter(p => p.prazo === iso).map(p =>
-      '<div class="post-chip" data-demand="' + escapeHtml(p.id) + '" style="cursor:pointer;background:var(--az10)">📌 Prazo: ' + escapeHtml(p.titulo) + '</div>'
-    ).join('');
+    const posts = state.posts.filter(p => p.data === iso).map(p => postChipHtml(p, false)).join('');
+    const prazos = state.posts.filter(p => p.prazo === iso).map(p => postChipHtml(p, true)).join('');
     return '<div class="day ' + (i === hojeIdx ? 'today' : '') + '" data-day="' + i +
       '" role="button" tabindex="0" aria-label="Dia ' + d + ' ' + data.getDate() + '">' +
       '<span class="d-name">' + d + '</span>' +
       '<span class="d-num">' + data.getDate() + '</span>' + posts + prazos + '</div>';
   }).join('');
-  document.getElementById('np-day').innerHTML = days
-    .map((d, i) => '<option value="' + i + '">' + d + '</option>').join('');
+  document.getElementById('calendar-week-title').textContent = rotuloSemana();
   document.getElementById('week-label').textContent = rotuloSemana();
-  // Clique em uma demanda no calendário abre a edição (admin) ou a produção
-  document.getElementById('week-grid').querySelectorAll('[data-demand]').forEach(chip => {
-    chip.addEventListener('click', e => {
-      e.stopPropagation();
-      const id = chip.dataset.demand;
-      if (isAdmin()) { mostrarPagina('producao'); editarDemanda(id); }
-      else { mostrarPagina('producao'); }
-    });
-  });
+  bindCalendarChips('week-grid');
 }
-function selecionarDia(idx){
-  document.getElementById('np-day').value = String(idx);
+function renderMonth(){
+  const ano = calendarCursor.getFullYear();
+  const mes = calendarCursor.getMonth();
+  const primeiro = new Date(ano, mes, 1);
+  const offset = (primeiro.getDay() + 6) % 7;
+  const inicio = new Date(ano, mes, 1 - offset);
+  const hojeISO = toISODate(new Date());
+  let html = '';
+  let temConteudo = false;
+  for (let i = 0; i < 42; i++) {
+    const data = new Date(inicio);
+    data.setDate(inicio.getDate() + i);
+    const iso = toISODate(data);
+    const posts = state.posts.filter(p => p.data === iso);
+    const prazos = state.posts.filter(p => p.prazo === iso);
+    if (data.getMonth() === mes && (posts.length || prazos.length)) temConteudo = true;
+    const classes = 'month-day' + (data.getMonth() !== mes ? ' outside' : '') +
+      (iso === hojeISO ? ' today' : '') + (!posts.length && !prazos.length ? ' empty' : '');
+    html += '<div class="' + classes + '" data-date="' + iso + '" role="button" tabindex="0" aria-label="' +
+      formatarDataISO(iso) + '">' +
+      '<div class="month-day-head"><span class="d-name">' + days[(data.getDay() + 6) % 7] + '</span>' +
+      '<span class="d-num">' + data.getDate() + '</span></div>' +
+      posts.map(p => postChipHtml(p, false)).join('') +
+      prazos.map(p => postChipHtml(p, true)).join('') + '</div>';
+  }
+  if (!temConteudo) html += '<div class="empty month-empty">Nenhum conteúdo neste mês.</div>';
+  document.getElementById('month-grid').innerHTML = html;
+  document.getElementById('month-label').textContent = rotuloMes(calendarCursor);
+  bindCalendarChips('month-grid');
+}
+function selecionarData(iso){
+  if (!iso) return;
+  document.getElementById('np-data').value = iso;
   document.getElementById('np-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
   document.getElementById('np-title').focus({ preventScroll: true });
+}
+function selecionarDia(idx){
+  selecionarData(toISODate(dataDoDia(idx)));
+}
+function aplicarVisualizacaoCalendario(){
+  const mes = calendarView === 'month';
+  document.getElementById('month-grid').style.display = mes ? 'grid' : 'none';
+  document.getElementById('month-weekdays').style.display = mes ? 'grid' : 'none';
+  document.getElementById('month-nav').style.display = mes ? 'flex' : 'none';
+  document.getElementById('calendar-week-title').style.display = mes ? 'none' : 'block';
+  document.getElementById('week-grid').style.display = mes ? 'none' : 'grid';
+  document.getElementById('cal-view-mes').classList.toggle('active', mes);
+  document.getElementById('cal-view-semana').classList.toggle('active', !mes);
+}
+function definirVisualizacaoCalendario(view){
+  calendarView = view;
+  aplicarVisualizacaoCalendario();
+  if (view === 'month') renderMonth(); else renderWeek();
+}
+function mudarMes(delta){
+  calendarCursor = new Date(calendarCursor.getFullYear(), calendarCursor.getMonth() + delta, 1);
+  renderMonth();
 }
 document.getElementById('week-grid').addEventListener('click', e => {
   const dia = e.target.closest('.day');
@@ -523,44 +601,83 @@ document.getElementById('week-grid').addEventListener('keydown', e => {
   const dia = e.target.closest('.day');
   if (dia) { e.preventDefault(); selecionarDia(dia.dataset.day); }
 });
+document.getElementById('month-grid').addEventListener('click', e => {
+  const dia = e.target.closest('.month-day');
+  if (dia && !e.target.closest('[data-demand]')) selecionarData(dia.dataset.date);
+});
+document.getElementById('month-grid').addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const dia = e.target.closest('.month-day');
+  if (dia) { e.preventDefault(); selecionarData(dia.dataset.date); }
+});
+document.getElementById('cal-anterior').addEventListener('click', () => mudarMes(-1));
+document.getElementById('cal-proximo').addEventListener('click', () => mudarMes(1));
+document.getElementById('cal-view-mes').addEventListener('click', () => definirVisualizacaoCalendario('month'));
+document.getElementById('cal-view-semana').addEventListener('click', () => definirVisualizacaoCalendario('week'));
 async function addPost(){
-  const dia = Number(document.getElementById('np-day').value);
+  const inputData = document.getElementById('np-data');
+  const dataISO = inputData.value;
   const formato = document.getElementById('np-type').value;
   const inputTitulo = document.getElementById('np-title');
+  const msg = document.getElementById('np-msg');
   const titulo = inputTitulo.value.trim();
-  if (!titulo) { inputTitulo.focus(); return; }
-  const dataISO = toISODate(dataDoDia(dia));
+  msg.textContent = '';
+  if (!titulo) { inputTitulo.focus(); msg.textContent = 'Informe o que será publicado.'; return; }
+  if (!dataISO) { inputData.focus(); msg.textContent = 'Escolha a data de publicação.'; return; }
   if (modoRemoto && supabaseClient) {
-    await supabaseClient.from('content_items').insert({ titulo, formato, data_publicacao: dataISO, status: 'nao_iniciada' });
+    const { error } = await supabaseClient.from('content_items').insert({ titulo, formato, data_publicacao: dataISO, status: 'nao_iniciada' });
+    if (error) { msg.textContent = 'Erro ao salvar: ' + error.message; return; }
   } else {
     state.posts.push({ id: Date.now().toString(), titulo, formato, data: dataISO, status: 'nao_iniciada' });
     salvarLocal();
   }
   inputTitulo.value = '';
+  const [ano, mes] = dataISO.split('-').map(Number);
+  calendarCursor = new Date(ano, mes - 1, 1);
+  calendarView = 'month';
+  msg.textContent = 'Publicação adicionada à pauta.';
   await recarregar();
 }
 
 // ---------- Dashboard ----------
+function dashboardItemHtml(p, campoData){
+  const iso = p[campoData];
+  const responsavel = membroNome(p.responsavel_id);
+  return '<div class="dash-item">' +
+    '<span class="dash-date">' + escapeHtml(iso ? formatarDataISO(iso) : 'Sem data') + '</span>' +
+    '<div class="dash-item-body">' +
+      '<div class="dash-item-title">' + escapeHtml(p.titulo) + '</div>' +
+      '<div class="dash-item-meta">' +
+        (p.formato ? '<span class="tag marfim">' + escapeHtml(p.formato) + '</span>' : '') +
+        (p.status ? statusTag(p.status) : '') +
+        (responsavel ? '<span class="dash-who">' + escapeHtml(responsavel) + '</span>' : '') +
+      '</div>' +
+    '</div>' +
+  '</div>';
+}
 function renderDashboard(){
+  const hojeISO = toISODate(new Date());
   const abertas = state.tasks.filter(t => !t.concluida).length;
   const concluidas = state.tasks.filter(t => t.concluida).length;
   const base = inicioDaSemana();
   const fim = new Date(base); fim.setDate(base.getDate() + 6);
   const isoBase = toISODate(base), isoFim = toISODate(fim);
   const postsSemana = state.posts.filter(p => p.data && p.data >= isoBase && p.data <= isoFim);
+  const atrasadas = state.posts.filter(p => p.prazo && p.prazo < hojeISO && p.status !== 'concluida').length;
   document.getElementById('stat-open').textContent = abertas;
   document.getElementById('stat-done').textContent = concluidas;
   document.getElementById('stat-posts').textContent = postsSemana.length;
-  document.getElementById('dash-posts').innerHTML = postsSemana.length
-    ? '<div class="card">' + postsSemana.map(p => {
-        const idx = days.findIndex((_, i) => toISODate(dataDoDia(i)) === p.data);
-        return '<div class="task" style="background:var(--az10)">' +
-          '<span class="tag">' + escapeHtml(p.formato) + '</span>' +
-          '<span class="t-title">' + escapeHtml(p.titulo) + '</span>' +
-          '<span class="t-who">' + escapeHtml(idx >= 0 ? days[idx] : p.data) + '</span>' +
-        '</div>';
-      }).join('') + '</div>'
-    : '<div class="empty">Nenhuma publicação na pauta desta semana.</div>';
+  document.getElementById('stat-atrasadas').textContent = atrasadas;
+
+  const proximas = ordenarPorData(state.posts.filter(p => p.data && p.data >= isoBase), 'data').slice(0, 6);
+  document.getElementById('dash-posts').innerHTML = proximas.length
+    ? proximas.map(p => dashboardItemHtml(p, 'data')).join('')
+    : '<div class="empty">Nenhuma publicação na semana ou nos próximos dias.</div>';
+
+  const prazos = ordenarPorData(state.posts.filter(p => p.prazo && p.status !== 'concluida'), 'prazo').slice(0, 6);
+  document.getElementById('dash-prazos').innerHTML = prazos.length
+    ? prazos.map(p => dashboardItemHtml(p, 'prazo')).join('')
+    : '<div class="empty">Nenhum prazo de produção pendente.</div>';
 }
 
 // ---------- Render geral ----------
@@ -568,9 +685,13 @@ function renderAll(){
   renderTasks();
   renderMembers();
   renderProducao();
+  renderMonth();
   renderWeek();
+  aplicarVisualizacaoCalendario();
   renderDashboard();
   renderConhecimento();
+  const inputData = document.getElementById('np-data');
+  if (inputData && !inputData.value) inputData.value = toISODate(new Date());
   document.getElementById('mode-note').textContent = modoRemoto
     ? 'Modo equipe: dados sincronizados com o Supabase.'
     : 'Modo local: os dados ficam salvos neste navegador/dispositivo. Entre para sincronizar com a equipe.';
@@ -597,39 +718,71 @@ function detectarTipoArquivo(nome){
 }
 
 function parseCSV(texto){
-  const linhas = texto.split(/\r?\n/).filter(l => l.trim());
-  if (linhas.length < 2) return [];
-  const headers = linhas[0].split(',').map(h => h.trim().replace(/^"|"$/g,''));
-  return linhas.slice(1).map(l => {
-    const cols = l.split(',').map(c => c.trim().replace(/^"|"$/g,''));
+  const conteudo = String(texto || '').replace(/^\uFEFF/, '');
+  if (!conteudo.trim()) return [];
+  const primeiraLinha = conteudo.split(/\r?\n/, 1)[0];
+  const delimitador = (primeiraLinha.match(/;/g) || []).length > (primeiraLinha.match(/,/g) || []).length ? ';' : ',';
+  const linhas = [];
+  let linha = [], campo = '', aspas = false;
+  for (let i = 0; i < conteudo.length; i++) {
+    const c = conteudo[i];
+    if (aspas) {
+      if (c === '"') {
+        if (conteudo[i + 1] === '"') { campo += '"'; i++; }
+        else aspas = false;
+      } else campo += c;
+    } else if (c === '"') aspas = true;
+    else if (c === delimitador) { linha.push(campo); campo = ''; }
+    else if (c === '\n' || c === '\r') {
+      if (c === '\r' && conteudo[i + 1] === '\n') i++;
+      linha.push(campo); campo = ''; linhas.push(linha); linha = [];
+    } else campo += c;
+  }
+  if (campo || linha.length) { linha.push(campo); linhas.push(linha); }
+  const preenchidas = linhas.filter(l => l.some(c => String(c).trim()));
+  if (preenchidas.length < 2) return [];
+  const headers = preenchidas[0].map(h => h.trim());
+  return preenchidas.slice(1).map(cols => {
     const obj = {};
-    headers.forEach((h, i) => { obj[h] = cols[i] || ''; });
+    headers.forEach((h, i) => { obj[h] = String(cols[i] ?? '').trim(); });
     return obj;
   });
 }
 
 function parseMarkdown(texto){
-  const linhas = texto.split(/\r?\n/);
   const registros = [];
+  const conhecidos = ['data','data de publicação','publicação','formato','tipo','prazo','prazo de entrega','prazo de revisão e aprovação','responsável','evento','culto','objetivo','abordagem','legenda','legendas','direção de arte','direcao de arte','gancho','roteiro','observações','observacoes'];
   let atual = null;
-  for (const linha of linhas) {
-    const h = linha.match(/^#{1,3}\s+(.*)/);
+  function finalizar(){ if (atual) { registros.push(atual); atual = null; } }
+  function adicionarDescricao(texto){ atual.descricao = (atual.descricao ? atual.descricao + ' ' : '') + texto; }
+  for (const linha of String(texto || '').split(/\r?\n/)) {
+    const h = linha.match(/^#{1,4}\s+(.*)/);
     if (h) {
-      if (atual) registros.push(atual);
-      atual = { titulo: h[1].trim(), tipo: 'markdown' };
-    } else if (atual && linha.trim()) {
-      atual.descricao = (atual.descricao ? atual.descricao + ' ' : '') + linha.trim();
+      finalizar();
+      atual = { titulo: h[1].trim(), tipo: 'markdown', descricao: '' };
+      continue;
     }
+    if (!atual || !linha.trim()) continue;
+    const campo = linha.match(/^\s*(?:\*\*)?([A-Za-zÀ-ÿ][A-Za-zÀ-ÿ ]{0,40}?)(?:\*\*)?\s*:\s*(.+)$/);
+    const chave = campo ? campo[1].trim() : '';
+    const normalizada = chave.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const conhecida = conhecidos.some(k => k.normalize('NFD').replace(/[\u0300-\u036f]/g, '') === normalizada);
+    if (campo && conhecida) atual[chave] = campo[2].trim().replace(/\*\*$/, '');
+    else adicionarDescricao(linha.trim().replace(/^[-*]\s+/, ''));
   }
-  if (atual) registros.push(atual);
+  finalizar();
   return registros;
 }
 
 function parseExcel(buffer){
   if (!window.XLSX) throw new Error('Biblioteca de Excel não carregada.');
-  const wb = window.XLSX.read(buffer, { type: 'array' });
-  const primeira = wb.Sheets[wb.SheetNames[0]];
-  return window.XLSX.utils.sheet_to_json(primeira, { defval: '' });
+  const wb = window.XLSX.read(buffer, { type: 'array', cellDates: true });
+  const registros = [];
+  for (const nome of wb.SheetNames) {
+    const linhas = window.XLSX.utils.sheet_to_json(wb.Sheets[nome], { defval: '', cellDates: true });
+    linhas.forEach(r => registros.push({ ...r, _planilha: nome }));
+  }
+  return registros;
 }
 
 // Extrai o título de um registro importado (tenta várias chaves comuns)
@@ -637,47 +790,59 @@ function extrairTitulo(r){
   for (const k of ['titulo','Title','título','Tema','nome','Nome','title']) {
     if (r[k]) return String(r[k]).trim();
   }
+  for (const k of ['titulo','tema','title']) {
+    for (const rk of Object.keys(r)) {
+      if (rk.toLowerCase().includes(k) && r[rk]) return String(r[rk]).trim();
+    }
+  }
   return '';
 }
 
-// Converte data no formato BR (DD/MM/YYYY) para ISO (YYYY-MM-DD)
+// Converte data no formato BR (DD/MM/YYYY), ISO ou serial do Excel para ISO (YYYY-MM-DD)
 function converterDataBR(valor){
   if (!valor) return null;
+  if (valor instanceof Date && !isNaN(valor)) return toISODate(valor);
   const s = String(valor).trim();
   const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
   if (m) {
     const d = m[1].padStart(2,'0'), mo = m[2].padStart(2,'0'), a = m[3];
     return a + '-' + mo + '-' + d;
   }
-  // Já está em ISO ou outro formato: tenta parsear
+  const iso = s.match(/^(\d{4}-\d{2}-\d{2})/);
+  if (iso) return iso[1];
+  if ((typeof valor === 'number' || /^\d+(\.\d+)?$/.test(s)) && Number(s) > 20000) {
+    const d = new Date(Date.UTC(1899, 11, 30) + Number(s) * 86400000);
+    if (!isNaN(d)) return d.toISOString().slice(0, 10);
+  }
   const d = new Date(s);
   if (!isNaN(d)) return toISODate(d);
   return null;
 }
 
-// Encontra o valor de um campo em um registro (tenta chaves exatas e parciais)
-function campoDe(r, chaves){
+// Encontra o valor bruto de um campo em um registro (tenta chaves exatas e parciais)
+function campoDeRaw(r, chaves){
   for (const k of chaves) {
-    if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== '') return String(r[k]).trim();
+    if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== '') return r[k];
   }
-  // Match parcial: a chave do registro contém a chave buscada
   for (const k of chaves) {
     for (const rk of Object.keys(r)) {
-      if (rk.toLowerCase().includes(k.toLowerCase()) && r[rk] !== null && String(r[rk]).trim() !== '') {
-        return String(r[rk]).trim();
-      }
+      if (rk.toLowerCase().includes(k.toLowerCase()) && r[rk] !== null && String(r[rk]).trim() !== '') return r[rk];
     }
   }
   return null;
 }
+function campoDe(r, chaves){
+  const valor = campoDeRaw(r, chaves);
+  return valor === null ? null : String(valor).trim();
+}
 
 // Mapeia um registro importado para o formato de content_item,
 // ORGANIZANDO por data para aparecer no calendário
- function mapearParaContentItem(r){
+function mapearParaContentItem(r){
   const titulo = extrairTitulo(r);
   if (!titulo) return null;
-  const dataPub = converterDataBR(campoDe(r, ['Data','data','Data de publicação','data_publicacao','Data de Publicação','Publicação']));
-  const prazo = converterDataBR(campoDe(r, ['Prazo de entrega','Prazo','prazo','Data de entrega']));
+  const dataPub = converterDataBR(campoDeRaw(r, ['Data','data','Data de publicação','data_publicacao','Data de Publicação','Publicação']));
+  const prazo = converterDataBR(campoDeRaw(r, ['Prazo de entrega','Prazo','prazo','Data de entrega']));
   const formatoRaw = campoDe(r, ['Formato','formato','Tipo','tipo']);
   let formato = 'POST';
   if (formatoRaw) {
@@ -686,88 +851,304 @@ function campoDe(r, chaves){
     else if (f.includes('STORY')) formato = 'STORY';
     else if (f.includes('AO VIVO') || f.includes('LIVE')) formato = 'AO VIVO';
   }
+  const objetivo = campoDe(r, ['Objetivo','Objetivo da publicação']);
+  const abordagem = campoDe(r, ['Abordagem']);
+  const observacoes = [
+    ['Observações', campoDe(r, ['Observações','Observacoes'])],
+    ['Legendas', campoDe(r, ['Legendas','Legenda','Copy'])],
+    ['Direção de arte', campoDe(r, ['Direção de arte','Direcao de arte'])],
+    ['Gancho', campoDe(r, ['Gancho','Hook'])],
+    ['Roteiro', campoDe(r, ['Roteiro'])]
+  ].filter(([, valor]) => valor).map(([rotulo, valor]) => rotulo + ': ' + valor).join('\n') || null;
   return {
     titulo,
-    descricao: campoDe(r, ['Objetivo','Abordagem','descricao','Descrição','Objetivo da publicação']) || null,
+    descricao: [objetivo, abordagem].filter(Boolean).join('\n') || campoDe(r, ['descricao','Descrição']) || null,
     formato,
     data_publicacao: dataPub,
     prazo,
     evento: campoDe(r, ['Evento','evento','Culto','culto']) || null,
+    observacoes,
     status: 'nao_iniciada',
-    origem: 'importacao'
+    origem: 'importacao' + (r._planilha ? ':' + r._planilha : '')
   };
 }
 
+async function lerRegistrosDoArquivo(file, tipo){
+  if (tipo === 'csv' || tipo === 'markdown') {
+    const texto = await file.text();
+    return tipo === 'csv' ? parseCSV(texto) : parseMarkdown(texto);
+  }
+  const buffer = await file.arrayBuffer();
+  return parseExcel(buffer);
+}
 async function processarEImportar(){
   const input = document.getElementById('imp-arquivo');
   const msg = document.getElementById('imp-msg');
-  const file = input.files[0];
-  if (!file) return;
-  const tipo = detectarTipoArquivo(file.name);
-  if (!tipo) { msg.textContent = 'Formato não suportado. Use .md, .xlsx, .xls ou .csv.'; return; }
-  msg.textContent = 'Processando ' + file.name + '...';
-  try {
-    // 1. Lê e interpreta o arquivo (localmente)
-    let registros = [];
-    if (tipo === 'csv' || tipo === 'markdown') {
-      const texto = await file.text();
-      registros = tipo === 'csv' ? parseCSV(texto) : parseMarkdown(texto);
-    } else {
-      const buffer = await file.arrayBuffer();
-      registros = parseExcel(buffer);
-    }
-    if (!registros.length) { msg.textContent = 'Nenhum registro encontrado no arquivo.'; return; }
-
-    // 2. Identifica duplicados (título já existente na produção)
-    const titulosExistentes = new Set(state.posts.map(p => (p.titulo || '').toLowerCase().trim()));
-
-    // 3. Upload do arquivo original para o Storage (bucket privado)
-    const { data: { user } } = await supabaseClient.auth.getUser();
-    const nomeSeguro = sanitizarNomeArquivo(file.name);
-    const path = 'imports/' + (user ? user.id : 'anon') + '/' + Date.now() + '-' + nomeSeguro;
-    msg.textContent = 'Enviando arquivo...';
-    const { error: upError } = await supabaseClient.storage.from('imports').upload(path, file);
-    if (upError) throw new Error('Falha no upload do arquivo: ' + upError.message);
-
-    // 4. Registra a importação
-    const { data: imp, error: impError } = await supabaseClient.from('imports').insert({
-      arquivo_nome: file.name,
-      arquivo_path: path,
-      tipo,
-      enviado_por: user ? user.id : null,
-      status: 'aprovado',
-      dados_json: registros,
-      itens_criados: 0
-    }).select().single();
-    if (impError) throw new Error('Falha ao registrar importação: ' + impError.message);
-
-    // 5. Cria itens na produção (pula duplicados e registros sem título)
-    // Mapeia cada registro para content_item com data de publicação,
-    // para aparecer organizado no calendário pela data
-    let criados = 0, duplicados = 0, semTitulo = 0;
-    for (const r of registros) {
-      const item = mapearParaContentItem(r);
-      if (!item) { semTitulo++; continue; }
-      if (titulosExistentes.has(item.titulo.toLowerCase())) { duplicados++; continue; }
-      const { error } = await supabaseClient.from('content_items').insert(item);
-      if (!error) criados++;
-    }
-
-    // 6. Atualiza contador da importação
-    await supabaseClient.from('imports').update({ itens_criados: criados }).eq('id', imp.id);
-
-    msg.textContent = 'Importação concluída: ' + criados + ' item(ns) adicionado(s) à produção' +
-      (duplicados ? ' · ' + duplicados + ' duplicado(s) ignorado(s)' : '') +
-      (semTitulo ? ' · ' + semTitulo + ' sem título (preencher manualmente)' : '') + '.';
+  const arquivos = Array.from(input.files || []);
+  if (!arquivos.length) return;
+  if (!modoRemoto || !supabaseClient) {
+    msg.textContent = 'Entre na plataforma para importar os arquivos para a equipe.';
     input.value = '';
-    await recarregar();
+    return;
+  }
+
+  const resumo = { criados: 0, duplicados: 0, semTitulo: 0, semRegistro: 0, erros: [] };
+  let primeiraDataImportada = null;
+  const titulosExistentes = new Set(state.posts.map(p => (p.titulo || '').toLocaleLowerCase('pt-BR').trim()));
+  let user = null;
+  try {
+    const resposta = await supabaseClient.auth.getUser();
+    user = resposta.data ? resposta.data.user : null;
+    if (!user) throw new Error('Sua sessão expirou. Entre novamente.');
   } catch (e) {
     msg.textContent = 'Erro: ' + e.message;
+    return;
   }
+
+  for (let i = 0; i < arquivos.length; i++) {
+    const file = arquivos[i];
+    const tipo = detectarTipoArquivo(file.name);
+    if (!tipo) { resumo.erros.push(file.name + ': formato não suportado'); continue; }
+    try {
+      msg.textContent = 'Processando ' + (i + 1) + ' de ' + arquivos.length + ': ' + file.name + '...';
+      const registros = await lerRegistrosDoArquivo(file, tipo);
+      if (!registros.length) { resumo.semRegistro++; continue; }
+
+      const nomeSeguro = sanitizarNomeArquivo(file.name);
+      const path = 'imports/' + user.id + '/' + Date.now() + '-' + i + '-' + nomeSeguro;
+      msg.textContent = 'Enviando ' + file.name + '...';
+      const { error: upError } = await supabaseClient.storage.from('imports').upload(path, file);
+      if (upError) throw new Error('falha no upload: ' + upError.message);
+
+      const { data: imp, error: impError } = await supabaseClient.from('imports').insert({
+        arquivo_nome: file.name,
+        arquivo_path: path,
+        tipo,
+        enviado_por: user.id,
+        status: 'aprovado',
+        dados_json: registros,
+        itens_criados: 0
+      }).select().single();
+      if (impError) throw new Error('falha ao registrar importação: ' + impError.message);
+
+      let criadosArquivo = 0;
+      for (const r of registros) {
+        const item = mapearParaContentItem(r);
+        if (!item) { resumo.semTitulo++; continue; }
+        if (item.data_publicacao && (!primeiraDataImportada || item.data_publicacao < primeiraDataImportada)) primeiraDataImportada = item.data_publicacao;
+        const chave = item.titulo.toLocaleLowerCase('pt-BR').trim();
+        if (titulosExistentes.has(chave)) { resumo.duplicados++; continue; }
+        const { error } = await supabaseClient.from('content_items').insert(item);
+        if (error) throw new Error('falha ao gravar ' + item.titulo + ': ' + error.message);
+        titulosExistentes.add(chave);
+        criadosArquivo++;
+        resumo.criados++;
+      }
+      const { error: updateError } = await supabaseClient.from('imports').update({ itens_criados: criadosArquivo }).eq('id', imp.id);
+      if (updateError) console.warn('importações:', updateError.message);
+    } catch (e) {
+      resumo.erros.push(file.name + ': ' + e.message);
+    }
+  }
+
+  if (primeiraDataImportada) {
+    const [ano, mes] = primeiraDataImportada.split('-').map(Number);
+    calendarCursor = new Date(ano, mes - 1, 1);
+    calendarView = 'month';
+  }
+  input.value = '';
+  let mensagem = resumo.criados
+    ? 'Importação concluída: ' + resumo.criados + ' item(ns) adicionado(s) à produção.'
+    : 'Importação finalizada sem novos itens.';
+  if (resumo.duplicados) mensagem += ' ' + resumo.duplicados + ' duplicado(s) ignorado(s).';
+  if (resumo.semTitulo) mensagem += ' ' + resumo.semTitulo + ' registro(s) sem título.';
+  if (resumo.semRegistro) mensagem += ' ' + resumo.semRegistro + ' arquivo(s) sem registros.';
+  if (primeiraDataImportada) mensagem += ' Calendário aberto em ' + rotuloMes(calendarCursor) + '.';
+  if (resumo.erros.length) mensagem += ' Falhas: ' + resumo.erros.join(' | ');
+  msg.textContent = mensagem;
+  await recarregar();
 }
 
 // Processa automaticamente ao selecionar o arquivo
 document.getElementById('imp-arquivo').addEventListener('change', processarEImportar);
+
+const EXPORT_HEADERS = ['Título', 'Formato', 'Data de publicação', 'Prazo de entrega', 'Status', 'Responsável', 'Evento', 'Descrição', 'Observações'];
+function itensParaExportar(){
+  return state.posts.slice().sort((a, b) => {
+    const da = a.data || a.data_publicacao || '9999-12-31';
+    const db = b.data || b.data_publicacao || '9999-12-31';
+    return da.localeCompare(db) || String(a.titulo || '').localeCompare(String(b.titulo || ''), 'pt-BR');
+  });
+}
+function linhaExportacao(p){
+  return [
+    p.titulo || '',
+    p.formato || '',
+    p.data ? formatarDataISO(p.data) : '',
+    p.prazo ? formatarDataISO(p.prazo) : '',
+    STATUS_LABELS[p.status] || p.status || '',
+    membroNome(p.responsavel_id) || '',
+    p.evento || '',
+    p.descricao || '',
+    p.observacoes || ''
+  ];
+}
+function csvEscape(valor){
+  const s = String(valor ?? '');
+  return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+}
+function gerarCSV(itens){
+  const linhas = [EXPORT_HEADERS, ...itens.map(linhaExportacao)];
+  return '\uFEFF' + linhas.map(linha => linha.map(csvEscape).join(';')).join('\r\n');
+}
+function gerarMarkdown(itens){
+  const linhas = ['# EM CENA — Pauta de conteúdo', '', 'Gerado em ' + new Date().toLocaleString('pt-BR'), ''];
+  for (const p of itens) {
+    linhas.push('## ' + (p.data ? formatarDataISO(p.data) : 'Sem data') + ' — ' + (p.titulo || 'Sem título'), '');
+    const campos = [
+      ['Formato', p.formato],
+      ['Prazo de entrega', p.prazo ? formatarDataISO(p.prazo) : ''],
+      ['Status', STATUS_LABELS[p.status] || p.status],
+      ['Responsável', membroNome(p.responsavel_id)],
+      ['Evento', p.evento]
+    ];
+    campos.filter(([, valor]) => valor).forEach(([rotulo, valor]) => linhas.push('- **' + rotulo + ':** ' + String(valor).replace(/\n/g, ' ')));
+    if (p.descricao) linhas.push('', '### Descrição', '', p.descricao);
+    if (p.observacoes) linhas.push('', '### Observações', '', p.observacoes);
+    linhas.push('');
+  }
+  return linhas.join('\n');
+}
+function pdfSafeText(valor){
+  return String(valor ?? '')
+    .replace(/[—–]/g, '-')
+    .replace(/[“”]/g, '"')
+    .replace(/[‘’]/g, "'")
+    .replace(/•/g, '-')
+    .replace(/[^\x20-\xFF]/g, '?')
+    .replace(/([\\()])/g, '\\$1');
+}
+function pdfTextLine(x, y, size, bold, text){
+  return 'BT /' + (bold ? 'F2' : 'F1') + ' ' + size + ' Tf 1 0 0 1 ' + x + ' ' + y + ' Tm (' + pdfSafeText(text) + ') Tj ET\n';
+}
+function wrapPdfText(texto, maxChars){
+  const palavras = String(texto || '').split(/\s+/).filter(Boolean);
+  const linhas = [];
+  let linha = '';
+  for (const palavra of palavras) {
+    if (linha && (linha + ' ' + palavra).length > maxChars) { linhas.push(linha); linha = palavra; }
+    else linha = (linha + ' ' + palavra).trim();
+  }
+  if (linha) linhas.push(linha);
+  return linhas.length ? linhas : [''];
+}
+function criarPDF(itens){
+  const paginas = [];
+  let comandos = '';
+  let y = 800;
+  function iniciarPagina(){
+    if (comandos) paginas.push(comandos);
+    comandos = '';
+    y = 800;
+    comandos += pdfTextLine(40, y, 18, true, 'EM CENA - Pauta de conteudo');
+    y -= 24;
+    comandos += pdfTextLine(40, y, 9, false, 'Gerado em ' + new Date().toLocaleString('pt-BR'));
+    y -= 30;
+  }
+  function garantirEspaco(espaco){
+    if (y - espaco < 45) iniciarPagina();
+  }
+  iniciarPagina();
+  if (!itens.length) {
+    comandos += pdfTextLine(40, y, 11, false, 'Nenhum conteudo cadastrado.');
+  }
+  for (const p of itens) {
+    const meta = [
+      p.data ? 'Publicação: ' + formatarDataISO(p.data) : '',
+      p.formato ? 'Formato: ' + p.formato : '',
+      p.prazo ? 'Prazo: ' + formatarDataISO(p.prazo) : '',
+      p.status ? 'Status: ' + (STATUS_LABELS[p.status] || p.status) : '',
+      membroNome(p.responsavel_id) ? 'Responsável: ' + membroNome(p.responsavel_id) : '',
+      p.evento ? 'Evento: ' + p.evento : ''
+    ].filter(Boolean).join(' | ');
+    const linhas = wrapPdfText(p.titulo || 'Sem título', 72);
+    if (meta) linhas.push(...wrapPdfText(meta, 105));
+    const descritivo = [p.descricao, p.observacoes].filter(Boolean).join('\n');
+    if (descritivo) linhas.push(...wrapPdfText(descritivo, 105));
+    linhas.forEach((linha, i) => {
+      garantirEspaco(i === 0 ? 18 : 14);
+      comandos += pdfTextLine(40, y, i === 0 ? 11 : 9, i === 0, linha);
+      y -= i === 0 ? 16 : 13;
+    });
+    y -= 10;
+  }
+  if (comandos) paginas.push(comandos);
+
+  const objetos = [];
+  objetos[1] = '<< /Type /Catalog /Pages 2 0 R >>';
+  objetos[2] = '<< /Type /Pages /Kids [' + paginas.map((_, i) => (5 + i * 2) + ' 0 R').join(' ') + '] /Count ' + paginas.length + ' >>';
+  objetos[3] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>';
+  objetos[4] = '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>';
+  paginas.forEach((conteudo, i) => {
+    const pagina = 5 + i * 2;
+    const stream = pagina + 1;
+    objetos[pagina] = '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ' + stream + ' 0 R >>';
+    objetos[stream] = '<< /Length ' + conteudo.length + ' >>\nstream\n' + conteudo + 'endstream';
+  });
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let i = 1; i < objetos.length; i++) {
+    offsets[i] = pdf.length;
+    pdf += i + ' 0 obj\n' + objetos[i] + '\nendobj\n';
+  }
+  const xref = pdf.length;
+  pdf += 'xref\n0 ' + objetos.length + '\n0000000000 65535 f \n';
+  for (let i = 1; i < objetos.length; i++) pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  pdf += 'trailer\n<< /Size ' + objetos.length + ' /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+  const bytes = new Uint8Array(pdf.length);
+  for (let i = 0; i < pdf.length; i++) bytes[i] = pdf.charCodeAt(i) & 0xff;
+  return bytes;
+}
+function gerarExcel(itens){
+  if (!window.XLSX) throw new Error('Biblioteca de Excel não carregada.');
+  const dados = [EXPORT_HEADERS, ...itens.map(linhaExportacao)];
+  const planilha = window.XLSX.utils.aoa_to_sheet(dados);
+  planilha['!cols'] = [{ wch: 42 }, { wch: 14 }, { wch: 20 }, { wch: 18 }, { wch: 22 }, { wch: 20 }, { wch: 24 }, { wch: 50 }, { wch: 50 }];
+  const wb = window.XLSX.utils.book_new();
+  window.XLSX.utils.book_append_sheet(wb, planilha, 'Pauta');
+  return window.XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
+}
+function baixarBlob(conteudo, tipo, nome){
+  const blob = conteudo instanceof Blob ? conteudo : new Blob([conteudo], { type: tipo });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = nome;
+  link.style.display = 'none';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function exportarPauta(){
+  const msg = document.getElementById('export-msg');
+  const itens = itensParaExportar();
+  if (!itens.length) { msg.textContent = 'Não há conteúdos na pauta para exportar.'; return; }
+  const formato = document.getElementById('export-formato').value;
+  const base = 'em-cena-pauta-' + toISODate(new Date());
+  try {
+    msg.textContent = 'Gerando ' + formato.toUpperCase() + '...';
+    if (formato === 'pdf') baixarBlob(criarPDF(itens), 'application/pdf', base + '.pdf');
+    else if (formato === 'xlsx') baixarBlob(gerarExcel(itens), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', base + '.xlsx');
+    else if (formato === 'md') baixarBlob(gerarMarkdown(itens), 'text/markdown;charset=utf-8', base + '.md');
+    else baixarBlob(gerarCSV(itens), 'text/csv;charset=utf-8', base + '.csv');
+    msg.textContent = 'Arquivo ' + formato.toUpperCase() + ' gerado com ' + itens.length + ' conteúdo(s).';
+  } catch (e) {
+    msg.textContent = 'Erro ao exportar: ' + e.message;
+  }
+}
+document.getElementById('exportar-pauta').addEventListener('click', exportarPauta);
 
 // ---------- CENTRAL DE CONHECIMENTO ----------
 function renderConhecimento(){
