@@ -103,6 +103,8 @@ input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;bord
     text-align:center;border-radius:10px;
   }
   .bottom-nav .nav-btn svg{width:20px;height:20px}
+  .bottom-nav{overflow-x:auto;justify-content:flex-start}
+  .bottom-nav .nav-btn{flex:0 0 auto;min-width:72px}
   .week{grid-template-columns:1fr}
   .day{min-height:auto}
   .day .d-num{display:inline-block;margin:0 8px 0 0;font-size:18px}
