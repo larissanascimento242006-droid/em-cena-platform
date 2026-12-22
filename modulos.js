@@ -176,12 +176,105 @@ function mcCampoSecao(texto, nome){
   const match = String(texto || '').match(new RegExp('(?:\\*\\*)?' + nome + '(?:\\*\\*)?\\s*:\\s*([^\\n]+)', 'i'));
   return match ? match[1].trim().replace(/^["“]|["”]$/g, '') : null;
 }
+function mcCelulasTabela(linha){
+  const cols = String(linha || '').split('|').map(c => c.trim());
+  if (String(linha || '').trim().startsWith('|')) cols.shift();
+  if (String(linha || '').trim().endsWith('|')) cols.pop();
+  return cols;
+}
+function mcEstruturarRoteiroMarkdown(texto){
+  const linhas = String(texto || '').split(/\r?\n/);
+  const indice = linhas.findIndex(linha => {
+    if (!linha.includes('|')) return false;
+    const celulas = mcCelulasTabela(linha);
+    return celulas.length >= 2 && /^(tela|cena|slide|bloco|numero|Número)(\s*\/\s*bloco)?$/i.test(celulas[0].replace(/\*{2}/g, '').trim());
+  });
+  if (indice < 0) return { cenas: [] };
+  const headers = mcCelulasTabela(linhas[indice]);
+  if (headers.length < 2) return { cenas: [] };
+  const tipo = mcNormalizar(headers[0]).includes('cena') ? 'cena' : mcNormalizar(headers[0]).includes('slide') ? 'slide' : mcNormalizar(headers[0]).includes('bloco') ? 'bloco' : 'tela';
+  const cenas = [];
+  for (const linha of linhas.slice(indice + 1)) {
+    if (!linha.includes('|') || /^\s*\|?\s*:?-{3,}/.test(linha)) continue;
+    const cols = mcCelulasTabela(linha);
+    if (cols.length < 2) continue;
+    const cena = { numero: '', tipo, objetivo: '', acao: '', fala: '', texto: '', cta: '', observacoes: '', extras: [] };
+    headers.forEach((header, i) => {
+      const campo = mcCampoColuna(header, i);
+      const valor = (cols[i] || '').trim();
+      if (!valor) return;
+      if (campo === 'numero') cena.numero = valor;
+      else if (campo.startsWith('extra_')) cena.extras.push(header + ': ' + valor);
+      else cena[campo] = (cena[campo] ? cena[campo] + ' ' : '') + valor;
+    });
+    if (cena.numero || cena.fala || cena.texto || cena.acao || cena.objetivo) cenas.push(cena);
+  }
+  return {
+    cenas,
+    Objetivo: mcValorMetadata(texto, 'Objetivo'),
+    Formato: mcValorMetadata(texto, 'Formato'),
+    Duracao: mcValorMetadata(texto, 'Duração proposta'),
+    Material: mcValorMetadata(texto, 'Material'),
+    Gancho: mcValorMetadata(texto, 'Gancho aprovado'),
+    Proposta: mcValorMetadata(texto, 'Proposta'),
+    Pendências: mcPendenciasRoteiro(texto),
+    Notas: mcNotasRoteiro(texto)
+  };
+}
+function mcCenaDeRegistro(registro){
+  const tela = mcCampo(registro, ['Tela']);
+  const cena = mcCampo(registro, ['Cena']);
+  const slide = mcCampo(registro, ['Slide']);
+  const bloco = mcCampo(registro, ['Bloco']);
+  const numero = mcCampo(registro, ['Número', 'Numero']);
+  const temBloco = Boolean(tela || cena || slide || bloco || numero);
+  return {
+    numero: String(numero || tela || cena || slide || bloco || ''),
+    tipo: slide ? 'slide' : cena ? 'cena' : bloco ? 'bloco' : 'tela',
+    objetivo: mcCampo(registro, ['Objetivo da tela', 'Função do slide']) || (temBloco ? mcCampo(registro, ['Objetivo']) : ''),
+    acao: mcCampo(registro, ['Ação', 'Ação / acontecimento']),
+    fala: mcCampo(registro, ['Fala', 'Narração', 'Fala / narração']),
+    texto: mcCampo(registro, ['Texto na tela', 'Texto do slide', 'Texto / chamada', 'Texto']),
+    cta: mcCampo(registro, ['Interação ou CTA', 'CTA', 'Interação']),
+    observacoes: mcCampo(registro, ['Observações', 'Observações funcionais']),
+    extras: []
+  };
+}
+function mcAgruparRoteiros(registros){
+  const grupos = new Map();
+  for (const registro of registros) {
+    const chave = mcId(registro) || mcNormalizar(mcTitulo(registro)) || 'sem-id';
+    if (!grupos.has(chave)) grupos.set(chave, { ...registro, ID: mcId(registro) || registro.ID, Tema: mcTitulo(registro) || registro.Tema, cenas: [] });
+    const grupo = grupos.get(chave);
+    if (Array.isArray(registro.cenas) && registro.cenas.length) grupo.cenas.push(...registro.cenas);
+    else {
+      const cena = mcCenaDeRegistro(registro);
+      if (cena.numero || cena.fala || cena.texto || cena.acao || cena.objetivo || cena.cta || cena.observacoes) grupo.cenas.push(cena);
+      else {
+        const texto = registro.Roteiro || registro._texto_completo;
+        if (texto) {
+          const estruturado = mcEstruturarRoteiroMarkdown(texto);
+          if (estruturado.cenas.length) grupo.cenas.push(...estruturado.cenas);
+          else if (!grupo.Roteiro) grupo.Roteiro = texto;
+        }
+      }
+    }
+    for (const campo of ['Objetivo', 'Formato', 'Duracao', 'Material', 'Gancho', 'Proposta', 'Pendências', 'Notas']) {
+      if (!grupo[campo] && registro[campo]) grupo[campo] = registro[campo];
+    }
+  }
+  return [...grupos.values()].map(grupo => {
+    if (!grupo.Roteiro && grupo.cenas.length) grupo.Roteiro = grupo.cenas.map(cena => [cena.tipo, cena.numero, cena.objetivo, cena.acao, cena.fala, cena.texto, cena.cta, cena.observacoes].filter(Boolean).join(' | ')).join('\n');
+    return grupo;
+  });
+}
 function mcParseRoteiros(texto){
   const { secoes } = mcSecoesPorID(texto);
   return secoes.map(s => ({
     ID: s.id,
     Tema: s.titulo,
     Roteiro: mcLimparTexto(s.texto),
+    ...mcEstruturarRoteiroMarkdown(s.texto),
     _texto_completo: s.texto
   }));
 }
@@ -255,40 +348,267 @@ function mcRegistrosDeTexto(texto, categoria){
   if (secoes.length) return secoes.map(s => ({ ID: s.id, Tema: s.titulo, _texto_completo: s.texto }));
   return mcParseMarkdownGenerico(texto);
 }
-async function mcExtrairTextoPDF(buffer){
+async function mcExtrairPaginasPDF(buffer){
   if (!window.pdfjsLib) throw new Error('Biblioteca PDF não carregada.');
   const pdf = await window.pdfjsLib.getDocument({ data: new Uint8Array(buffer) }).promise;
   const paginas = [];
   for (let numero = 1; numero <= pdf.numPages; numero++) {
     const pagina = await pdf.getPage(numero);
     const conteudo = await pagina.getTextContent();
+    const items = conteudo.items.filter(item => item.str && item.str.trim()).map(item => ({
+      x: item.transform[4],
+      y: item.transform[5],
+      texto: item.str
+    }));
+    paginas.push({ numero, items });
+  }
+  return paginas;
+}
+function mcTextoDePaginas(paginas){
+  return paginas.map(pagina => {
+    const itens = pagina.items.slice().sort((a, b) => b.y - a.y || a.x - b.x);
     const linhas = [];
     let linha = [];
     let yAnterior = null;
-    for (const item of conteudo.items) {
-      if (!item.str) continue;
-      const y = item.transform[5];
-      if (yAnterior !== null && Math.abs(y - yAnterior) > 2 && linha.length) {
+    for (const item of itens) {
+      if (yAnterior !== null && Math.abs(yAnterior - item.y) > 2 && linha.length) {
         linhas.push(linha.join(' '));
         linha = [];
       }
-      linha.push(item.str);
-      yAnterior = y;
+      linha.push(item.texto);
+      yAnterior = item.y;
     }
     if (linha.length) linhas.push(linha.join(' '));
-    paginas.push(linhas.join('\n'));
+    return linhas.join('\n');
+  }).join('\n');
+}
+async function mcExtrairTextoPDF(buffer){
+  return mcTextoDePaginas(await mcExtrairPaginasPDF(buffer));
+}
+function mcSecoesPaginas(paginas){
+  const secoes = [];
+  let atual = null;
+  for (const pagina of paginas) {
+    for (const item of pagina.items) {
+      const heading = item.texto.match(/^\s*(?:#{1,4}\s+)?(VIR-\d+)\s+(?:—|–|-)\s+(.+?)\s*$/i);
+      if (heading) {
+        atual = { id: heading[1].toUpperCase(), titulo: heading[2].trim(), paginas: [] };
+        secoes.push(atual);
+      }
+      if (!atual) continue;
+      let destino = atual.paginas.find(p => p.numero === pagina.numero);
+      if (!destino) {
+        destino = { numero: pagina.numero, items: [] };
+        atual.paginas.push(destino);
+      }
+      destino.items.push(item);
+    }
   }
-  return paginas.join('\n');
+  return secoes;
+}
+function mcColunasTabela(itens){
+  const header = itens.find(item => /^(Tela|Cena|Slide|Bloco)$/i.test(item.texto.trim()));
+  if (!header) return null;
+  const labels = itens.filter(item =>
+    Math.abs(item.y - header.y) <= 16 &&
+    item.x >= header.x - 5 &&
+    !/^\d{1,2}$/.test(item.texto.trim())
+  );
+  const grupos = [];
+  for (const item of labels.sort((a, b) => a.x - b.x || b.y - a.y)) {
+    let grupo = grupos.find(g => Math.abs(g.x - item.x) < 20);
+    if (!grupo) {
+      grupo = { x: item.x, itens: [] };
+      grupos.push(grupo);
+    }
+    grupo.itens.push(item);
+  }
+  grupos.sort((a, b) => a.x - b.x);
+  return {
+    header,
+    tipo: header.texto.trim().toLowerCase(),
+    colunas: grupos.map(grupo => ({
+      x: grupo.x,
+      rotulo: grupo.itens.sort((a, b) => b.y - a.y).map(item => item.texto).join(' ')
+    }))
+  };
+}
+function mcCampoColuna(rotulo, indice){
+  const texto = mcNormalizar(rotulo);
+  if (['tela', 'cena', 'slide', 'bloco', 'numero', 'slide / bloco', 'slide/bloco'].includes(texto)) return 'numero';
+  if (texto.includes('fala') || texto.includes('narracao')) return 'fala';
+  if (texto.includes('interacao') || texto.includes('cta')) return 'cta';
+  if (texto.includes('observa')) return 'observacoes';
+  if (texto.includes('momento do culto')) return 'objetivo';
+  if (texto.includes('texto')) return 'texto';
+  if (texto.includes('acao')) return 'acao';
+  if (texto.includes('objetivo') || texto.includes('funcao')) return 'objetivo';
+  return 'extra_' + indice;
+}
+function mcCenasDaPagina(itens, estado){
+  const tabela = mcColunasTabela(itens);
+  const colunas = tabela ? tabela.colunas : estado.colunas;
+  if (!colunas || !colunas.length) return { cenas: [], estado };
+  const sceneX = tabela ? tabela.header.x : colunas[0].x;
+  const tipo = tabela ? tabela.tipo : estado.tipo;
+  const rotulosIgnorados = ['momento do culto', 'slide / bloco', 'elemento', 'tela', 'cena', 'slide', 'bloco'];
+  const corte = itens.find(item =>
+    /^(Pendências|Handoff|Observações funcionais|Plano B)\b/i.test(item.texto.trim()) && item.x < sceneX
+  );
+  const numeros = itens.filter(item =>
+    item.x >= sceneX - 2 && item.x <= sceneX + 5 &&
+    item.y < (tabela ? tabela.header.y - 15 : Infinity) &&
+    (!corte || item.y > corte.y) &&
+    !rotulosIgnorados.includes(mcNormalizar(item.texto)) &&
+    item.texto.trim() !== '•'
+  ).sort((a, b) => b.y - a.y);
+  if (!numeros.length) return { cenas: [], estado: { colunas, tipo } };
+  const limite = corte || itens.find(item => /^Pendências:/i.test(item.texto.trim()));
+  const cenas = numeros.map((numero, indice) => {
+    const upper = indice === 0
+      ? (tabela ? tabela.header.y - 15 : numero.y + 25)
+      : (numeros[indice - 1].y + numero.y) / 2;
+    const lower = indice < numeros.length - 1
+      ? (numero.y + numeros[indice + 1].y) / 2
+      : (limite ? limite.y : -Infinity);
+    const cena = {
+      numero: numero.texto.trim(),
+      tipo,
+      objetivo: '',
+      acao: '',
+      fala: '',
+      texto: '',
+      cta: '',
+      observacoes: '',
+      extras: []
+    };
+    const linha = itens.filter(item => item.y < upper && item.y > lower && item.x >= sceneX - 2);
+    for (const item of linha) {
+      if (item === numero || /^Pendências:/i.test(item.texto)) continue;
+      let coluna = null;
+      let menorDistancia = Infinity;
+      for (const candidata of colunas) {
+        const distancia = Math.abs(candidata.x - item.x);
+        if (distancia < menorDistancia) { menorDistancia = distancia; coluna = candidata; }
+      }
+      if (!coluna) continue;
+      const indiceColuna = colunas.indexOf(coluna);
+      const campo = mcCampoColuna(coluna.rotulo, indiceColuna);
+      const texto = item.texto.trim();
+      if (campo === 'numero') continue;
+      if (campo.startsWith('extra_')) cena.extras.push(coluna.rotulo + ': ' + texto);
+      else cena[campo] = (cena[campo] ? cena[campo] + ' ' : '') + texto;
+    }
+    return cena;
+  });
+  return { cenas, estado: { colunas, tipo } };
+}
+function mcPendenciasRoteiro(texto){
+  const linhas = String(texto || '').split(/\r?\n/);
+  const indice = linhas.findIndex(linha => /^Pendências:/i.test(linha.trim()));
+  if (indice < 0) return null;
+  const partes = [linhas[indice].trim().replace(/^Pendências:\s*/i, '')];
+  for (let i = indice + 1; i < linhas.length; i++) {
+    const linha = linhas[i].trim();
+    if (/^(Handoff\b|Status:\s*|Próxima ação:)/i.test(linha)) break;
+    partes.push(linha);
+  }
+  return mcLimparTexto(partes.join('\n')) || null;
+}
+function mcNotasRoteiro(texto){
+  const notas = [];
+  let atual = null;
+  for (const linha of String(texto || '').split(/\r?\n/)) {
+    const textoLinha = linha.trim();
+    const inicio = textoLinha.match(/^(Observações funcionais|Plano B \(foto\)):\s*(.*)$/i);
+    if (inicio) {
+      atual = { titulo: inicio[1], texto: inicio[2] };
+      notas.push(atual);
+      continue;
+    }
+    if (/^(Pendências:|Handoff\b|VIR-\d+\b)/i.test(textoLinha)) {
+      atual = null;
+      continue;
+    }
+    if (atual && textoLinha) atual.texto += (atual.texto ? ' ' : '') + textoLinha;
+  }
+  return notas.map(nota => nota.titulo + ': ' + nota.texto).join('\n\n') || null;
+}
+function mcValorMetadata(texto, nome){
+  const linhas = String(texto || '').split(/\r?\n/);
+  const escapeRegex = valor => String(valor).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const rotulo = new RegExp('(?:^|\\|)\\s*(?:\\*\\*)?' + escapeRegex(nome) + '(?:\\*\\*)?\\s*:\\s*', 'i');
+  const outroCampo = new RegExp('(?:^|\\|)\\s*(?:\\*\\*)?(Tema|Objetivo|Formato|Duração proposta|Material|Gancho aprovado|Proposta|Versão)(?:\\*\\*)?\\s*:', 'i');
+  const inicioBloco = /^(?:VIR-\d+|#{1,4}\s|Tela\b|Cena\b|Slide\b|Bloco\b|Objetivo da|tela$|Fala \/|narração$|Ação\b|Texto\b|Observações\b|Momento do culto\b|Função\b|Interação\b|Pendências\s*:|Handoff\b|Observações funksionis\s*:|Plano B\b|Roteiro mínimo\b)/i;
+  for (let i = 0; i < linhas.length; i++) {
+    const match = linhas[i].match(rotulo);
+    if (!match) continue;
+    const resto = linhas[i].slice((match.index || 0) + match[0].length);
+    const temSeparador = resto.includes('|');
+    let valor = resto.split('|')[0].trim().replace(/\*{2}$/, '').trim();
+    if (!temSeparador) {
+      for (let j = i + 1; j < linhas.length; j++) {
+        const linha = linhas[j].trim();
+        if (!linha || inicioBloco.test(linha)) break;
+        const separador = linha.indexOf('|');
+        const antesDoSeparador = separador >= 0 ? linha.slice(0, separador).trim() : linha;
+        if (separador >= 0 && antesDoSeparador && !outroCampo.test(antesDoSeparador)) {
+          valor += (valor ? ' ' : '') + antesDoSeparador;
+          break;
+        }
+        if (outroCampo.test(linha)) break;
+        const continuacao = linha.split('|')[0].trim();
+        if (!continuacao) break;
+        valor += (valor ? ' ' : '') + continuacao;
+        if (linha.includes('|')) break;
+      }
+    }
+    return valor || null;
+  }
+  return null;
+}
+function mcParseRoteirosPaginas(paginas){
+  return mcSecoesPaginas(paginas).map(secao => {
+    const texto = mcTextoDePaginas(secao.paginas);
+    let estado = { colunas: null, tipo: 'tela' };
+    const cenas = [];
+    for (const pagina of secao.paginas) {
+      const resultado = mcCenasDaPagina(pagina.items, estado);
+      cenas.push(...resultado.cenas);
+      estado = resultado.estado;
+    }
+    return {
+      ID: secao.id,
+      Tema: secao.titulo,
+      Roteiro: mcLimparTexto(texto),
+      Objetivo: mcValorMetadata(texto, 'Objetivo'),
+      Formato: mcValorMetadata(texto, 'Formato'),
+      Duracao: mcValorMetadata(texto, 'Duração proposta'),
+      Material: mcValorMetadata(texto, 'Material'),
+      Gancho: mcValorMetadata(texto, 'Gancho aprovado'),
+      Proposta: mcValorMetadata(texto, 'Proposta'),
+      Pendências: mcPendenciasRoteiro(texto),
+      Notas: mcNotasRoteiro(texto),
+      cenas,
+      _texto_completo: texto
+    };
+  });
 }
 function mcDetectarTipo(nome){
   if (String(nome).toLowerCase().endsWith('.pdf')) return 'pdf';
   return detectarTipoArquivo(nome);
 }
 async function mcRegistrosDoArquivo(file, tipo, categoria){
-  if (tipo === 'csv') return parseCSV(await file.text());
-  if (tipo === 'excel') return parseExcel(await file.arrayBuffer());
-  const texto = tipo === 'pdf' ? await mcExtrairTextoPDF(await file.arrayBuffer()) : await file.text();
-  return mcRegistrosDeTexto(texto, categoria);
+  let registros;
+  if (tipo === 'csv') registros = parseCSV(await file.text());
+  else if (tipo === 'excel') registros = parseExcel(await file.arrayBuffer());
+  else if (tipo === 'pdf') {
+    const buffer = await file.arrayBuffer();
+    registros = categoria === 'roteiro'
+      ? mcParseRoteirosPaginas(await mcExtrairPaginasPDF(buffer))
+      : mcRegistrosDeTexto(mcTextoDePaginas(await mcExtrairPaginasPDF(buffer)), categoria);
+  } else registros = mcRegistrosDeTexto(await file.text(), categoria);
+  return categoria === 'roteiro' ? mcAgruparRoteiros(registros) : registros;
 }
 function mcTextoMaterial(registro, categoria){
   const campos = {
@@ -461,6 +781,43 @@ function mcRotuloMaterial(material){
   const id = conteudo && conteudo.referencia_externa ? conteudo.referencia_externa + ' · ' : '';
   return id + (conteudo ? conteudo.titulo : material.titulo || 'Orientação geral');
 }
+function mcRoteiroHtml(material){
+  const dados = material.dados_json || {};
+  let cenas = Array.isArray(dados.cenas) ? dados.cenas : [];
+  if (!cenas.length && (dados._texto_completo || material.conteudo)) cenas = mcEstruturarRoteiroMarkdown(dados._texto_completo || material.conteudo).cenas;
+  const metadata = [
+    ['Objetivo', dados.Objetivo],
+    ['Formato', dados.Formato],
+    ['Duração', dados.Duracao],
+    ['Gancho', dados.Gancho],
+    ['Material', dados.Material]
+  ].filter(([, valor]) => valor);
+  let html = metadata.length
+    ? '<div class="script-meta">' + metadata.map(([rotulo, valor]) => '<div><span class="label">' + escapeHtml(rotulo) + '</span><p>' + mcHtmlTexto(valor) + '</p></div>').join('') + '</div>'
+    : '';
+  if (cenas.length) {
+    html += '<div class="script-scenes">' + cenas.map(cena => {
+      const campos = [
+        ['objetivo', cena.tipo === 'slide' ? 'Função do slide' : 'Objetivo'],
+        ['acao', 'Ação'],
+        ['fala', 'Fala / narração'],
+        ['texto', 'Texto na tela'],
+        ['cta', 'Interação / CTA'],
+        ['observacoes', 'Observações']
+      ].filter(([campo]) => cena[campo]);
+      return '<article class="script-scene">' +
+        '<div class="script-scene-head"><span class="tag">' + escapeHtml(cena.tipo || 'Tela') + ' ' + escapeHtml(cena.numero) + '</span></div>' +
+        campos.map(([campo, rotulo]) => '<div class="script-field"><span class="label">' + escapeHtml(rotulo) + '</span><p>' + mcHtmlTexto(cena[campo]) + '</p></div>').join('') +
+        (cena.extras && cena.extras.length ? '<div class="script-field"><span class="label">Outros</span><p>' + mcHtmlTexto(cena.extras.join(' | ')) + '</p></div>' : '') +
+      '</article>';
+    }).join('') + '</div>';
+  } else {
+    html += '<div class="material-text">' + mcHtmlTexto(material.conteudo) + '</div><p class="material-note">Reimporte o arquivo para separar as cenas automaticamente.</p>';
+  }
+  if (dados.Pendências) html += '<div class="script-pendencias"><strong>Pendências:</strong> ' + mcHtmlTexto(dados.Pendências) + '</div>';
+  if (dados.Notas) html += '<div class="script-pendencias"><strong>Orientações complementares:</strong> ' + mcHtmlTexto(dados.Notas) + '</div>';
+  return html;
+}
 function mcCardMaterial(material, tipo){
   const conteudo = mcConteudoDoMaterial(material);
   const dados = material.dados_json || {};
@@ -475,7 +832,7 @@ function mcCardMaterial(material, tipo){
       (recomendacao ? '<p class="material-note"><strong>Recomendação:</strong> ' + mcHtmlTexto(recomendacao) + '</p>' : '') +
       (observacoes ? '<p class="material-note">' + mcHtmlTexto(observacoes) + '</p>' : '');
   } else if (tipo === 'roteiro') {
-    corpo = '<details class="material-details"><summary>Ver roteiro completo</summary><div class="material-text">' + mcHtmlTexto(material.conteudo) + '</div></details>';
+    corpo = mcRoteiroHtml(material);
   } else if (tipo === 'legenda') {
     const cta = mcCampo(dados, ['CTA']);
     const hashtags = mcCampo(dados, ['HASHTAGS', 'Hashtags']);
@@ -511,9 +868,12 @@ function mcRenderLista(tipo){
 }
 function mcBlocoDetalhe(titulo, materiais){
   if (!materiais.length) return '<div class="empty">Nenhum ' + escapeHtml(titulo.toLowerCase()) + ' vinculado.</div>';
-  return materiais.map(m => '<div class="detail-material">' +
-    (m.alternativa ? '<span class="tag az60">' + escapeHtml(m.alternativa) + '</span>' : '') +
-    '<div class="material-text">' + mcHtmlTexto(m.conteudo) + '</div></div>').join('');
+  return materiais.map(m => {
+    if (m.tipo === 'roteiro') return '<div class="detail-material detail-script">' + mcRoteiroHtml(m) + '</div>';
+    return '<div class="detail-material">' +
+      (m.alternativa ? '<span class="tag az60">' + escapeHtml(m.alternativa) + '</span>' : '') +
+      '<div class="material-text">' + mcHtmlTexto(m.conteudo) + '</div></div>';
+  }).join('');
 }
 function mcPreencherDetalhe(id, rolar){
   const conteudo = state.posts.find(p => String(p.id) === String(id));
