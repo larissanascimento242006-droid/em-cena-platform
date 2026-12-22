@@ -1,0 +1,124 @@
+:root{
+  --az:#012168; --mf:#F4EADD;
+  --az80:#32497F; --az60:#627197; --az30:#ABAEBA; --az10:#DCD6D1;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:400 16px/1.55 "DM Sans",system-ui,sans-serif;background:var(--az);color:var(--mf);min-height:100vh}
+h1,h2,h3{font-family:"Bricolage Grotesque","DM Sans",system-ui,sans-serif;line-height:1.1}
+button{font-family:inherit;cursor:pointer;border:none;border-radius:12px;padding:10px 18px;font-size:14px;font-weight:700;transition:opacity .15s}
+button:hover{opacity:.85}
+input,select,textarea{font-family:inherit;font-size:14px;border-radius:10px;border:1px solid var(--az30);padding:10px 12px;background:#fff;color:var(--az);width:100%}
+.label{font-size:11px;letter-spacing:.14em;text-transform:uppercase;opacity:.7;display:block;margin-bottom:6px}
+
+/* Layout desktop */
+.app{display:flex;min-height:100vh}
+.sidebar{width:230px;background:var(--az);border-right:1px solid var(--az80);padding:28px 18px;display:flex;flex-direction:column;gap:6px;flex-shrink:0}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:28px;padding:0 6px}
+.brand svg{width:38px;height:38px;flex-shrink:0}
+.brand b{font-family:"Bricolage Grotesque";font-size:19px;line-height:1}
+.brand span{font-size:10px;letter-spacing:.12em;text-transform:uppercase;opacity:.65;display:block;margin-top:3px}
+.nav-btn{display:flex;align-items:center;gap:10px;background:transparent;color:var(--mf);text-align:left;padding:11px 14px;border-radius:12px;font-weight:500;font-size:14.5px;opacity:.8}
+.nav-btn.active,.nav-btn:hover{background:var(--az80);opacity:1}
+.nav-btn svg{width:18px;height:18px;flex-shrink:0}
+.main{flex:1;padding:32px 40px;overflow-y:auto;max-height:100vh}
+.page{display:none;max-width:1100px;margin:0 auto}
+.page.active{display:block}
+.page-head{margin-bottom:28px}
+.page-head h1{font-size:34px;font-weight:700}
+.page-head p{opacity:.7;margin-top:6px;font-size:14.5px}
+
+/* Navegação mobile (escondida no desktop) */
+.bottom-nav{display:none}
+
+/* Barra de autenticação */
+.auth-bar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;
+  background:var(--az80);border-radius:14px;padding:10px 16px;margin-bottom:22px;font-size:13.5px}
+.auth-bar .grow{flex:1}
+.auth-bar input{max-width:220px;padding:7px 10px;font-size:13px}
+.auth-bar button{padding:7px 14px;font-size:13px}
+.auth-dot{width:9px;height:9px;border-radius:50%;background:var(--az30);display:inline-block;margin-right:6px}
+.auth-dot.online{background:#4ade80}
+
+/* Cards e grids */
+.grid{display:grid;gap:16px}
+.g2{grid-template-columns:repeat(auto-fit,minmax(300px,1fr))}
+.g3{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}
+.g4{grid-template-columns:repeat(auto-fit,minmax(160px,1fr))}
+.card{background:var(--mf);color:var(--az);border-radius:20px;padding:22px}
+.card.az{background:var(--az80);color:var(--mf)}
+.card h3{font-size:17px;margin-bottom:4px}
+.card .note{font-size:13px;opacity:.75}
+.stat .num{font-family:"Bricolage Grotesque";font-size:44px;font-weight:700;line-height:1;margin:8px 0 2px}
+
+/* Badge / tag */
+.tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:4px 10px;border-radius:99px;background:var(--az);color:var(--mf)}
+.tag.marfim{background:var(--mf);color:var(--az)}
+.tag.az60{background:var(--az60);color:#fff}
+
+/* Lista de tarefas */
+.task{display:flex;align-items:center;gap:12px;padding:13px 16px;background:var(--mf);color:var(--az);border-radius:14px;margin-bottom:8px}
+.task .check{width:22px;height:22px;border-radius:7px;border:2px solid var(--az60);flex-shrink:0;display:flex;align-items:center;justify-content:center;cursor:pointer;font-size:13px;font-weight:700;color:transparent;background:transparent;padding:0}
+.task.done .check{background:var(--az);border-color:var(--az);color:var(--mf)}
+.task.done .t-title{text-decoration:line-through;opacity:.5}
+.task .t-title{font-weight:500;font-size:14.5px;flex:1;word-break:break-word}
+.task .t-who{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;background:var(--az10);padding:3px 9px;border-radius:99px;white-space:nowrap}
+
+/* Estado vazio */
+.empty{padding:24px;text-align:center;opacity:.65;font-size:14.5px;border:1px dashed var(--az60);border-radius:14px}
+
+/* Calendário pauta */
+.week{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}
+.day{background:var(--az80);border-radius:14px;padding:12px 10px;min-height:130px;cursor:pointer;text-align:left;color:var(--mf);font:inherit;border:1px solid transparent}
+.day:hover,.day:focus-visible{border-color:var(--mf);outline:none}
+.day.today{outline:2px solid var(--mf)}
+.day .d-name{font-size:10px;text-transform:uppercase;letter-spacing:.1em;opacity:.7;display:block}
+.day .d-num{font-family:"Bricolage Grotesque";font-size:22px;font-weight:700;margin:2px 0 8px;display:block}
+.post-chip{background:var(--mf);color:var(--az);font-size:11px;font-weight:500;border-radius:8px;padding:5px 8px;margin-bottom:5px;line-height:1.3;word-break:break-word}
+.post-chip.reel{background:var(--az);color:var(--mf)}
+
+.field{margin-bottom:14px}
+
+/* Aviso de modo de dados */
+.mode-note{font-size:12px;opacity:.6;margin-top:18px;text-align:center}
+
+/* Botões */
+.btn-primary{background:var(--mf);color:var(--az)}
+.btn-az{background:var(--az);color:var(--mf)}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.mt{margin-top:18px}
+
+/* ---------- Mobile ---------- */
+@media(max-width:767px){
+  .app{flex-direction:column}
+  .sidebar{display:none}
+  .main{padding:22px 16px 96px;max-height:none;overflow:visible}
+  .page-head h1{font-size:26px}
+  .bottom-nav{
+    display:flex;position:fixed;bottom:0;left:0;right:0;z-index:50;
+    background:var(--az80);border-top:1px solid var(--az60);
+    padding:6px 8px calc(6px + env(safe-area-inset-bottom,0px));
+  }
+  .bottom-nav .nav-btn{
+    flex:1;flex-direction:column;gap:3px;padding:8px 4px;font-size:11px;
+    text-align:center;border-radius:10px;
+  }
+  .bottom-nav .nav-btn svg{width:20px;height:20px}
+  .week{grid-template-columns:1fr}
+  .day{min-height:auto}
+  .day .d-num{display:inline-block;margin:0 8px 0 0;font-size:18px}
+  .g4{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+  .stat .num{font-size:34px}
+  .auth-bar input{max-width:100%}
+}
+
+/* Gate de entrada (porta de entrada em tela cheia) */
+.gate{position:fixed;inset:0;z-index:100;background:var(--az);display:flex;align-items:center;justify-content:center;padding:24px;overflow-y:auto}
+.gate-card{background:var(--mf);color:var(--az);border-radius:24px;padding:36px 28px;max-width:420px;width:100%;text-align:center}
+.gate-card .brand-ec{width:64px;height:64px;margin:0 auto 18px;display:block}
+.gate-card h1{font-size:28px;margin-bottom:6px}
+.gate-card .sub{font-size:14px;opacity:.7;margin-bottom:22px}
+.gate-card input{margin-bottom:12px;text-align:center;font-size:15px;padding:12px}
+.gate-card button{width:100%;padding:12px;font-size:15px}
+.gate-card .note{font-size:13px;opacity:.7;margin-top:16px;line-height:1.5}
+.gate-status{font-size:15px;padding:18px;border-radius:14px;background:var(--az10);margin-top:8px;line-height:1.5}
+.gate-hidden{display:none !important}
