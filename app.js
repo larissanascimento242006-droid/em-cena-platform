@@ -640,6 +640,64 @@ function extrairTitulo(r){
   return '';
 }
 
+// Converte data no formato BR (DD/MM/YYYY) para ISO (YYYY-MM-DD)
+function converterDataBR(valor){
+  if (!valor) return null;
+  const s = String(valor).trim();
+  const m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (m) {
+    const d = m[1].padStart(2,'0'), mo = m[2].padStart(2,'0'), a = m[3];
+    return a + '-' + mo + '-' + d;
+  }
+  // Já está em ISO ou outro formato: tenta parsear
+  const d = new Date(s);
+  if (!isNaN(d)) return toISODate(d);
+  return null;
+}
+
+// Encontra o valor de um campo em um registro (tenta chaves exatas e parciais)
+function campoDe(r, chaves){
+  for (const k of chaves) {
+    if (r[k] !== undefined && r[k] !== null && String(r[k]).trim() !== '') return String(r[k]).trim();
+  }
+  // Match parcial: a chave do registro contém a chave buscada
+  for (const k of chaves) {
+    for (const rk of Object.keys(r)) {
+      if (rk.toLowerCase().includes(k.toLowerCase()) && r[rk] !== null && String(r[rk]).trim() !== '') {
+        return String(r[rk]).trim();
+      }
+    }
+  }
+  return null;
+}
+
+// Mapeia um registro importado para o formato de content_item,
+// ORGANIZANDO por data para aparecer no calendário
+ function mapearParaContentItem(r){
+  const titulo = extrairTitulo(r);
+  if (!titulo) return null;
+  const dataPub = converterDataBR(campoDe(r, ['Data','data','Data de publicação','data_publicacao','Data de Publicação','Publicação']));
+  const prazo = converterDataBR(campoDe(r, ['Prazo de entrega','Prazo','prazo','Data de entrega']));
+  const formatoRaw = campoDe(r, ['Formato','formato','Tipo','tipo']);
+  let formato = 'POST';
+  if (formatoRaw) {
+    const f = formatoRaw.toUpperCase();
+    if (f.includes('REEL') || f.includes('VÍDEO') || f.includes('VIDEO')) formato = 'REEL';
+    else if (f.includes('STORY')) formato = 'STORY';
+    else if (f.includes('AO VIVO') || f.includes('LIVE')) formato = 'AO VIVO';
+  }
+  return {
+    titulo,
+    descricao: campoDe(r, ['Objetivo','Abordagem','descricao','Descrição','Objetivo da publicação']) || null,
+    formato,
+    data_publicacao: dataPub,
+    prazo,
+    evento: campoDe(r, ['Evento','evento','Culto','culto']) || null,
+    status: 'nao_iniciada',
+    origem: 'importacao'
+  };
+}
+
 async function processarEImportar(){
   const input = document.getElementById('imp-arquivo');
   const msg = document.getElementById('imp-msg');
@@ -684,19 +742,15 @@ async function processarEImportar(){
     if (impError) throw new Error('Falha ao registrar importação: ' + impError.message);
 
     // 5. Cria itens na produção (pula duplicados e registros sem título)
+    // Mapeia cada registro para content_item com data de publicação,
+    // para aparecer organizado no calendário pela data
     let criados = 0, duplicados = 0, semTitulo = 0;
     for (const r of registros) {
-      const titulo = extrairTitulo(r);
-      if (!titulo) { semTitulo++; continue; }
-      if (titulosExistentes.has(titulo.toLowerCase())) { duplicados++; continue; }
-      const { error } = await supabaseClient.from('content_items').insert({
-        titulo,
-        descricao: (r.descricao || r.Description || r.descrição || r.Objetivo || '').toString() || null,
-        formato: 'POST',
-        status: 'nao_iniciada',
-        origem: 'importacao:' + tipo
-      });
-      if (!error) criados++; 
+      const item = mapearParaContentItem(r);
+      if (!item) { semTitulo++; continue; }
+      if (titulosExistentes.has(item.titulo.toLowerCase())) { duplicados++; continue; }
+      const { error } = await supabaseClient.from('content_items').insert(item);
+      if (!error) criados++;
     }
 
     // 6. Atualiza contador da importação
