@@ -28,23 +28,27 @@ const STORAGE_KEY = 'emcena:v2';
 // tasks: {id, titulo, responsavel_nome, concluida}
 // posts (demandas/content_items): {id, titulo, formato, data, status, prazo, descricao, observacoes, evento, arquivo_url, responsavel_id}
 // members: {id, nome, funcao, areas, disponibilidade, papel, ativo, status}
-let state = { tasks: [], posts: [], members: [], meuId: null, meuPapel: 'integrante' };
+let state = { tasks: [], posts: [], members: [], imports: [], conhecimento: [], meuId: null, meuPapel: 'integrante' };
+let importAtual = null; // dados da importação em revisão
+let conhecimentoEditandoId = null;
 let membroEditandoId = null;
 let demandaEditandoId = null;
 
 function carregarLocal(){
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { tasks: [], posts: [], members: [], meuId: null, meuPapel: 'integrante' };
+    if (!raw) return { tasks: [], posts: [], members: [], imports: [], conhecimento: [], meuId: null, meuPapel: 'integrante' };
     const d = JSON.parse(raw);
     return {
       tasks: Array.isArray(d.tasks) ? d.tasks : [],
       posts: Array.isArray(d.posts) ? d.posts : [],
       members: Array.isArray(d.members) ? d.members : [],
+      imports: Array.isArray(d.imports) ? d.imports : [],
+      conhecimento: Array.isArray(d.conhecimento) ? d.conhecimento : [],
       meuId: d.meuId || null,
       meuPapel: d.meuPapel || 'integrante'
     };
-  } catch (e) { return { tasks: [], posts: [], members: [], meuId: null, meuPapel: 'integrante' }; }
+  } catch (e) { return { tasks: [], posts: [], members: [], imports: [], conhecimento: [], meuId: null, meuPapel: 'integrante' }; }
 }
 function salvarLocal(){
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
@@ -131,11 +135,13 @@ async function verificarAcesso(userId){
 
 // ---------- Dados remotos (Supabase) ----------
 async function carregarRemoto(){
-  const [t, p, m, u] = await Promise.all([
+  const [t, p, m, u, im, kc] = await Promise.all([
     supabaseClient.from('tasks').select('*').order('criado_em'),
     supabaseClient.from('content_items').select('*').order('data_publicacao'),
     supabaseClient.from('members').select('*'),
-    supabaseClient.auth.getUser()
+    supabaseClient.auth.getUser(),
+    supabaseClient.from('imports').select('*').order('criado_em'),
+    supabaseClient.from('knowledge_posts').select('*').order('atualizado_em')
   ]);
   if (t.error) console.warn('tasks:', t.error.message);
   if (p.error) console.warn('content_items:', p.error.message);
@@ -147,6 +153,8 @@ async function carregarRemoto(){
     evento: r.evento, arquivo_url: r.arquivo_url, responsavel_id: r.responsavel_id
   }));
   state.members = m.data || [];
+  state.imports = im.data || [];
+  state.conhecimento = kc.data || [];
   const user = u.data ? u.data.user : null;
   state.meuId = user ? user.id : null;
   const eu = state.members.find(mm => mm.id === state.meuId);
@@ -562,10 +570,288 @@ function renderAll(){
   renderProducao();
   renderWeek();
   renderDashboard();
+  renderConhecimento();
   document.getElementById('mode-note').textContent = modoRemoto
     ? 'Modo equipe: dados sincronizados com o Supabase.'
     : 'Modo local: os dados ficam salvos neste navegador/dispositivo. Entre para sincronizar com a equipe.';
 }
+
+// ---------- IMPORTAÇÃO DE MATERIAIS ----------
+let importArquivoFile = null;
+
+function detectarTipoArquivo(nome){
+  const ext = nome.split('.').pop().toLowerCase();
+  if (ext === 'csv') return 'csv';
+  if (ext === 'md' || ext === 'markdown') return 'markdown';
+  if (ext === 'xlsx' || ext === 'xls') return 'excel';
+  return null;
+}
+
+function parseCSV(texto){
+  const linhas = texto.split(/\r?\n/).filter(l => l.trim());
+  if (linhas.length < 2) return [];
+  const headers = linhas[0].split(',').map(h => h.trim().replace(/^"|"$/g,''));
+  return linhas.slice(1).map(l => {
+    const cols = l.split(',').map(c => c.trim().replace(/^"|"$/g,''));
+    const obj = {};
+    headers.forEach((h, i) => { obj[h] = cols[i] || ''; });
+    return obj;
+  });
+}
+
+function parseMarkdown(texto){
+  // Extrai headings e linhas de texto como registros simples
+  const linhas = texto.split(/\r?\n/);
+  const registros = [];
+  let atual = null;
+  for (const linha of linhas) {
+    const h = linha.match(/^#{1,3}\s+(.*)/);
+    if (h) {
+      if (atual) registros.push(atual);
+      atual = { titulo: h[1].trim(), tipo: 'markdown' };
+    } else if (atual && linha.trim()) {
+      atual.descricao = (atual.descricao ? atual.descricao + ' ' : '') + linha.trim();
+    }
+  }
+  if (atual) registros.push(atual);
+  return registros;
+}
+
+function parseExcel(buffer){
+  if (!window.XLSX) throw new Error('Biblioteca de Excel não carregada.');
+  const wb = window.XLSX.read(buffer, { type: 'array' });
+  const primeira = wb.Sheets[wb.SheetNames[0]];
+  const dados = window.XLSX.utils.sheet_to_json(primeira, { defval: '' });
+  return dados;
+}
+
+async function processarArquivoImportacao(){
+  const input = document.getElementById('imp-arquivo');
+  const msg = document.getElementById('imp-msg');
+  const file = input.files[0];
+  if (!file) { msg.textContent = 'Selecione um arquivo primeiro.'; return; }
+  const tipo = detectarTipoArquivo(file.name);
+  if (!tipo) { msg.textContent = 'Formato não suportado. Use .md, .xlsx, .xls ou .csv.'; return; }
+  msg.textContent = 'Processando ' + file.name + '...';
+  try {
+    let registros = [];
+    if (tipo === 'csv' || tipo === 'markdown') {
+      const texto = await file.text();
+      registros = tipo === 'csv' ? parseCSV(texto) : parseMarkdown(texto);
+    } else {
+      const buffer = await file.arrayBuffer();
+      registros = parseExcel(buffer);
+    }
+    if (!registros.length) { msg.textContent = 'Nenhum registro encontrado no arquivo.'; return; }
+    importArquivoFile = file;
+    importAtual = { tipo, nome: file.name, registros, duplicados: [] };
+    detectarDuplicacoes();
+    renderPreviaImportacao();
+    msg.textContent = registros.length + ' registro(s) encontrado(s). Revise a prévia abaixo.';
+  } catch (e) {
+    msg.textContent = 'Erro ao processar: ' + e.message;
+  }
+}
+
+function detectarDuplicacoes(){
+  if (!importAtual) return;
+  const titulosExistentes = new Set(state.posts.map(p => (p.titulo || '').toLowerCase().trim()));
+  importAtual.duplicados = importAtual.registros
+    .map((r, i) => ({ i, titulo: (r.titulo || r.Title || r.título || r.nome || '').toString() }))
+    .filter(r => r.titulo && titulosExistentes.has(r.titulo.toLowerCase().trim()));
+}
+
+function renderPreviaImportacao(){
+  const container = document.getElementById('imp-previa');
+  if (!importAtual) { container.style.display = 'none'; return; }
+  container.style.display = '';
+  const regs = importAtual.registros;
+  // Coleta todas as chaves para as colunas da tabela
+  const colunas = [...new Set(regs.flatMap(r => Object.keys(r)))];
+  const dupSet = new Set(importAtual.duplicados.map(d => d.i));
+  let html = '<div class="card"><h3 style="margin-bottom:10px">Prévia da importação (' + regs.length + ' registro(s))</h3>';
+  if (importAtual.duplicados.length) {
+    html += '<div class="note" style="color:#b00;margin-bottom:10px">⚠ ' + importAtual.duplicados.length + ' registro(s) podem estar duplicados (título já existente na produção).</div>';
+  }
+  html += '<div style="overflow-x:auto"><table style="border-collapse:collapse;width:100%;font-size:13px"><thead><tr>' +
+    '<th style="text-align:left;padding:6px">#</th>' +
+    colunas.map(c => '<th style="text-align:left;padding:6px">' + escapeHtml(c) + '</th>').join('') +
+    '</tr></thead><tbody>';
+  regs.forEach((r, i) => {
+    html += '<tr style="' + (dupSet.has(i) ? 'background:#fff3cd' : '') + '">' +
+      '<td style="padding:6px">' + (i + 1) + (dupSet.has(i) ? ' ⚠' : '') + '</td>' +
+      colunas.map(c => '<td style="padding:6px;border-top:1px solid var(--az10)">' + escapeHtml(r[c]) + '</td>').join('') +
+      '</tr>';
+  });
+  html += '</tbody></table></div>';
+  html += '<div class="note mt">Campos ausentes devem ser preenchidos manualmente após a importação, se necessário. Nada será criado automaticamente a partir de roteiros ou orientações.</div>';
+  html += '<div class="row mt">' +
+    '<button class="btn-primary" id="imp-aprovar">Aprovar importação</button>' +
+    '<button class="btn-az" id="imp-cancelar">Cancelar</button>' +
+    '</div><div class="note mt" id="imp-aprovar-msg"></div></div>';
+  container.innerHTML = html;
+  document.getElementById('imp-aprovar').addEventListener('click', aprovarImportacao);
+  document.getElementById('imp-cancelar').addEventListener('click', cancelarImportacao);
+}
+
+async function aprovarImportacao(){
+  if (!importAtual || !importArquivoFile) return;
+  const msg = document.getElementById('imp-aprovar-msg');
+  msg.textContent = 'Importando...';
+  try {
+    // 1. Upload do arquivo original para o bucket privado 'imports'
+    const { data: { user } } = await supabaseClient.auth.getUser();
+    const path = 'imports/' + (user ? user.id : 'anon') + '/' + Date.now() + '-' + importArquivoFile.name;
+    const { error: upError } = await supabaseClient.storage.from('imports').upload(path, importArquivoFile);
+    if (upError) throw new Error('Falha no upload: ' + upError.message);
+    // 2. Registra a importação
+    const { data: imp, error: impError } = await supabaseClient.from('imports').insert({
+      arquivo_nome: importArquivoFile.name,
+      arquivo_path: path,
+      tipo: importAtual.tipo,
+      enviado_por: user ? user.id : null,
+      status: 'aprovado',
+      dados_json: importAtual.registros,
+      itens_criados: 0
+    }).select().single();
+    if (impError) throw new Error('Falha ao registrar importação: ' + impError.message);
+    // 3. Cria content_items para registros NÃO duplicados
+    const dupSet = new Set(importAtual.duplicados.map(d => d.i));
+    let criados = 0;
+    for (let i = 0; i < importAtual.registros.length; i++) {
+      if (dupSet.has(i)) continue; // pula duplicados
+      const r = importAtual.registros[i];
+      const titulo = (r.titulo || r.Title || r.título || r.nome || '').toString().trim();
+      if (!titulo) continue; // sem título, pula e sinaliza
+      const { error } = await supabaseClient.from('content_items').insert({
+        titulo,
+        descricao: (r.descricao || r.Description || r.descrição || '').toString() || null,
+        formato: 'POST',
+        status: 'nao_iniciada',
+        origem: 'importacao:' + importAtual.tipo
+      });
+      if (!error) criados++;
+    }
+    // 4. Atualiza itens_criados
+    await supabaseClient.from('imports').update({ itens_criados: criados }).eq('id', imp.id);
+    msg.textContent = 'Importação concluída: ' + criados + ' item(ns) criado(s) na produção. Duplicados foram ignorados.';
+    importAtual = null; importArquivoFile = null;
+    document.getElementById('imp-previa').style.display = 'none';
+    document.getElementById('imp-arquivo').value = '';
+    await recarregar();
+  } catch (e) {
+    msg.textContent = 'Erro: ' + e.message;
+  }
+}
+
+function cancelarImportacao(){
+  importAtual = null; importArquivoFile = null;
+  document.getElementById('imp-previa').style.display = 'none';
+  document.getElementById('imp-arquivo').value = '';
+  document.getElementById('imp-msg').textContent = 'Importação cancelada.';
+}
+
+document.getElementById('imp-processar').addEventListener('click', processarArquivoImportacao);
+
+// ---------- CENTRAL DE CONHECIMENTO ----------
+function renderConhecimento(){
+  const admin = isAdmin();
+  document.getElementById('conc-novo').style.display = admin ? '' : 'none';
+  if (!admin) document.getElementById('conc-form-card').style.display = 'none';
+  const busca = (document.getElementById('conc-busca').value || '').toLowerCase().trim();
+  const itens = state.conhecimento.filter(k =>
+    !busca || (k.titulo || '').toLowerCase().includes(busca) || (k.corpo || '').toLowerCase().includes(busca)
+  );
+  const el = document.getElementById('conc-list');
+  el.innerHTML = itens.length ? itens.map(k => {
+    const arq = k.arquivado;
+    return '<div class="task" style="flex-direction:column;align-items:stretch;gap:4px;' + (arq ? 'opacity:.55' : '') + '">' +
+      '<div style="display:flex;align-items:center;gap:8px">' +
+        '<span class="t-title" style="flex:1">' + escapeHtml(k.titulo) + (arq ? ' <span class="tag az60">arquivado</span>' : '') + '</span>' +
+        (k.categoria ? '<span class="tag marfim">' + escapeHtml(k.categoria) + '</span>' : '') +
+      '</div>' +
+      (k.area ? '<div class="note">' + escapeHtml(k.area) + '</div>' : '') +
+      (admin ? '<div class="row mt" style="gap:6px">' +
+        '<button class="btn-az" data-edit-kc="' + escapeHtml(k.id) + '" style="padding:4px 10px;font-size:12px">Editar</button>' +
+        '<button class="btn-az" data-arq-kc="' + escapeHtml(k.id) + '" style="padding:4px 10px;font-size:12px">' + (arq ? 'Desarquivar' : 'Arquivar') + '</button>' +
+      '</div>' : '') +
+    '</div>';
+  }).join('') : '<div class="empty">Nenhum material encontrado.' + (admin ? ' Crie o primeiro com o botão abaixo.' : '') + '</div>';
+  el.querySelectorAll('[data-edit-kc]').forEach(b => b.addEventListener('click', () => editarConhecimento(b.dataset.editKc)));
+  el.querySelectorAll('[data-arq-kc]').forEach(b => b.addEventListener('click', () => alternarArquivar(b.dataset.arqKc)));
+}
+
+function editarConhecimento(id){
+  const k = state.conhecimento.find(x => x.id === id);
+  if (!k) return;
+  conhecimentoEditandoId = id;
+  document.getElementById('conc-form-title').textContent = 'Editar material';
+  document.getElementById('conc-titulo').value = k.titulo || '';
+  document.getElementById('conc-categoria').value = k.categoria || 'Manual';
+  document.getElementById('conc-area').value = k.area || '';
+  document.getElementById('conc-corpo').value = k.corpo || '';
+  document.getElementById('conc-form-card').style.display = '';
+  document.getElementById('conc-cancelar').style.display = '';
+}
+function limparFormConhecimento(){
+  conhecimentoEditandoId = null;
+  document.getElementById('conc-form-title').textContent = '＋ Novo material';
+  ['conc-titulo','conc-area','conc-corpo'].forEach(id => document.getElementById(id).value = '');
+  document.getElementById('conc-categoria').value = 'Manual';
+  document.getElementById('conc-form-card').style.display = 'none';
+  document.getElementById('conc-cancelar').style.display = 'none';
+  document.getElementById('conc-msg').textContent = '';
+}
+async function salvarConhecimento(){
+  if (!isAdmin()) return;
+  const titulo = document.getElementById('conc-titulo').value.trim();
+  if (!titulo) { document.getElementById('conc-titulo').focus(); return; }
+  const dados = {
+    titulo,
+    categoria: document.getElementById('conc-categoria').value,
+    area: document.getElementById('conc-area').value.trim() || null,
+    corpo: document.getElementById('conc-corpo').value || '',
+    publicado: true,
+    atualizado_em: new Date().toISOString()
+  };
+  const msg = document.getElementById('conc-msg');
+  if (modoRemoto && supabaseClient) {
+    let res;
+    if (conhecimentoEditandoId) {
+      res = await supabaseClient.from('knowledge_posts').update(dados).eq('id', conhecimentoEditandoId);
+    } else {
+      const { data: { user } } = await supabaseClient.auth.getUser();
+      res = await supabaseClient.from('knowledge_posts').insert({ ...dados, autor_id: user ? user.id : null });
+    }
+    if (res.error) { msg.textContent = 'Erro: ' + res.error.message; return; }
+  } else {
+    if (conhecimentoEditandoId) {
+      const k = state.conhecimento.find(x => x.id === conhecimentoEditandoId);
+      if (k) Object.assign(k, dados);
+    } else {
+      state.conhecimento.push({ id: Date.now().toString(), ...dados, arquivado: false });
+    }
+    salvarLocal();
+  }
+  limparFormConhecimento();
+  await recarregar();
+}
+async function alternarArquivar(id){
+  if (!isAdmin()) return;
+  const k = state.conhecimento.find(x => x.id === id);
+  if (!k) return;
+  const novo = !k.arquivado;
+  if (modoRemoto && supabaseClient) {
+    await supabaseClient.from('knowledge_posts').update({ arquivado: novo }).eq('id', id);
+  } else {
+    k.arquivado = novo; salvarLocal();
+  }
+  await recarregar();
+}
+document.getElementById('conc-novo').addEventListener('click', () => { limparFormConhecimento(); document.getElementById('conc-form-card').style.display = ''; });
+document.getElementById('conc-cancelar').addEventListener('click', limparFormConhecimento);
+document.getElementById('conc-salvar').addEventListener('click', salvarConhecimento);
+document.getElementById('conc-busca').addEventListener('input', renderConhecimento);
 
 // ---------- Init ----------
 (async function init(){
