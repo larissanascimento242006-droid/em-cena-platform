@@ -694,6 +694,16 @@ function renderPreviaImportacao(){
   document.getElementById('imp-cancelar').addEventListener('click', cancelarImportacao);
 }
 
+// Sanitiza nome de arquivo para uso seguro em keys do Storage
+// (remove acentos, espaços e caracteres especiais que invalidam a key)
+function sanitizarNomeArquivo(nome){
+  return String(nome)
+    .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+    .replace(/\s+/g, '-')
+    .replace(/[^a-zA-Z0-9._-]/g, '')
+    .toLowerCase();
+}
+
 async function aprovarImportacao(){
   if (!importAtual || !importArquivoFile) return;
   const msg = document.getElementById('imp-aprovar-msg');
@@ -701,7 +711,8 @@ async function aprovarImportacao(){
   try {
     // 1. Upload do arquivo original para o bucket privado 'imports'
     const { data: { user } } = await supabaseClient.auth.getUser();
-    const path = 'imports/' + (user ? user.id : 'anon') + '/' + Date.now() + '-' + importArquivoFile.name;
+    const nomeSeguro = sanitizarNomeArquivo(importArquivoFile.name);
+    const path = 'imports/' + (user ? user.id : 'anon') + '/' + Date.now() + '-' + nomeSeguro;
     const { error: upError } = await supabaseClient.storage.from('imports').upload(path, importArquivoFile);
     if (upError) throw new Error('Falha no upload: ' + upError.message);
     // 2. Registra a importação
