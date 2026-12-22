@@ -1,37 +1,52 @@
 # EM CENA — Plataforma da Equipe de Mídia
 
-Plataforma interna para a equipe de mídia da igreja **EM CENA**. Construída com a identidade visual oficial da marca (azul `#012168` + marfim `#F4EADD`, tipografia Bricolage Grotesque + DM Sans).
+Plataforma interna para a equipe de mídia da igreja **EM CENA**. Usa a identidade visual oficial da marca (azul `#012168` + marfim `#F4EADD`, tipografia Bricolage Grotesque + DM Sans).
 
 ## Módulos
 
-- **Início** — visão da semana com indicators calculados das tarefas e da pauta
-- **Pauta de conteúdo** — calendário editorial semanal; toque em um dia para selecionar e adicionar publicações
-- **Equipe & tarefas** — quadro de tarefas com responsável (opcional)
+- **Início** — resumo da semana, próximas publicações, prazos de produção e tarefas pendentes.
+- **Pauta de conteúdo** — calendário do mês com alternativa semanal; toque em uma data para adicionar uma publicação.
+- **Produção** — demandas com responsável, formato, status, prazo de entrega e data de publicação.
+- **Equipe & tarefas** — cadastro de integrantes, áreas, funções e tarefas.
+- **Importação** — seleção de um ou vários arquivos `.md`, `.xlsx`, `.xls` e `.csv`; o conteúdo é organizado na produção e no calendário, ignorando duplicidades pelo título.
+- **Conhecimento** — manuais, procedimentos, tutoriais e materiais de referência.
 
-Interface em português, responsiva (navegação lateral no computador, barra inferior no celular).
+A interface está em português e é responsiva, com navegação lateral no computador e barra inferior no celular.
+
+## Exportar a pauta
+
+Na aba **Pauta de conteúdo**, use o cartão **Exportar pauta** para baixar todos os conteúdos organizados com datas, prazos, responsável, status, evento, descrição e observações:
+
+- PDF
+- Excel (`.xlsx`)
+- Markdown (`.md`)
+- CSV (`.csv`)
+
+A exportação é gerada no navegador. O Excel usa a biblioteca local `vendor/xlsx.full.min.js`; não é necessário enviar os dados a um serviço externo.
+
+## Dados e Supabase
+
+Quando o login está ativo, os dados são sincronizados com o projeto Supabase configurado em `supabase.config.js` e no fallback de `index.html`. O frontend usa somente a chave pública publishable; nunca use a chave `service_role` no navegador.
+
+As tabelas, políticas RLS e o storage estão documentados em:
+
+- `supabase/schema.sql`
+- `supabase/002_tasks_responsavel_nome.sql`
+- `supabase/003_grants_authenticated.sql`
+- `supabase/004_aprovacao_membros.sql`
+- `supabase/005_etapa2_equipe_producao.sql`
+- `supabase/006_etapa3_conhecimento_importacao.sql`
+- `docs/banco-de-dados.md`
+
+Os arquivos originalmente importados ficam no bucket privado `imports`, quando o storage está configurado.
 
 ## Como usar
 
-Abra o `index.html` no navegador ou acesse a versão publicada:
+A versão publicada está em:
 **https://larissanascimento242006-droid.github.io/em-cena-platform/**
-
-### Modo de dados atual (Etapa 1)
-
-Os dados (tarefas e pauta) são salvos no **localStorage do navegador/dispositivo**. Funciona e persiste, mas **não é compartilhado** entre pessoas nem dispositivos. Nenhum integrante foi cadastrado — o cadastro real entra na etapa de Equipe & escalas.
-
-## Fundação Supabase (preparada, aguardando credenciais)
-
-A integração com backend compartilhado está **preparada mas não ativa**:
-
-- `supabase/schema.sql` — tabelas, políticas RLS e storage. Executar no SQL Editor do projeto Supabase.
-- `supabase/config.example.js` — template de configuração do frontend (somente `anon public key`; **nunca** `service_role`).
-- `docs/banco-de-dados.md` — desenho completo: papéis (admin/integrante), permissões, autenticação, RLS, storage e limitaciones do plano gratuito.
-
-Para ativar, é necessário criar o projeto no Supabase e fornecer Project URL + anon key (ver `docs/banco-de-dados.md`, seção 7).
 
 ## Identidade visual
 
-Segue o manual da marca EM CENA:
-- Cores: Azul `#012168`, Marfim `#F4EADD` + tons de apoio
-- Fontes: Bricolage Grotesque (títulos) e DM Sans (textos)
-- Elementos: recortes do monograma EC
+- Cores: azul `#012168`, marfim `#F4EADD` e tons de apoio.
+- Fontes: Bricolage Grotesque para títulos e DM Sans para textos.
+- Elemento: monograma EC.
