@@ -5,24 +5,27 @@ Plataforma interna para a equipe de mídia da igreja **EM CENA**. Usa a identida
 ## Módulos
 
 - **Início** — resumo da semana, próximas publicações, prazos de produção e tarefas pendentes.
-- **Pauta de conteúdo** — calendário do mês com alternativa semanal; toque em uma data para adicionar uma publicação.
+- **Calendário do mês** — planejamento visual com alternativa semanal; abre o detalhe de cada conteúdo com os materiais vinculados.
+- **Ganchos** — alternativas de gancho de cada conteúdo, preservando recomendações e observações.
+- **Roteiros** — roteiros por conteúdo, com telas, cenas, textos e pendências.
+- **Legendas** — legendas por conteúdo, com CTA, hashtags e botão de cópia.
 - **Produção** — demandas com responsável, formato, status, prazo de entrega e data de publicação.
 - **Equipe & tarefas** — cadastro de integrantes, áreas, funções e tarefas.
-- **Importação** — seleção de um ou vários arquivos `.md`, `.xlsx`, `.xls` e `.csv`; o conteúdo é organizado na produção e no calendário, ignorando duplicidades pelo título.
+- **Importação** — seleção do tipo de material e de um ou vários arquivos `.md`, `.xlsx`, `.xls`, `.csv` ou `.pdf`; calendário, ganchos, roteiros, legendas e direção de arte são vinculados pelo ID do conteúdo.
 - **Conhecimento** — manuais, procedimentos, tutoriais e materiais de referência.
 
 A interface está em português e é responsiva, com navegação lateral no computador e barra inferior no celular.
 
 ## Exportar a pauta
 
-Na aba **Pauta de conteúdo**, use o cartão **Exportar pauta** para baixar todos os conteúdos organizados com datas, prazos, responsável, status, evento, descrição e observações:
+Na aba **Calendário do mês**, use o cartão **Exportar pauta** para baixar todos os conteúdos organizados com datas, prazos, responsável, status, evento, descrição e observações:
 
 - PDF
 - Excel (`.xlsx`)
 - Markdown (`.md`)
 - CSV (`.csv`)
 
-A exportação é gerada no navegador. O Excel usa a biblioteca local `vendor/xlsx.full.min.js`; não é necessário enviar os dados a um serviço externo.
+A exportação é gerada no navegador. O Excel usa a biblioteca local `vendor/xlsx.full.min.js`; não é necessário enviar os dados a um serviço externo. A leitura de PDF também é feita localmente com `vendor/pdf.min.js`.
 
 ## Dados e Supabase
 
@@ -36,9 +39,10 @@ As tabelas, políticas RLS e o storage estão documentados em:
 - `supabase/004_aprovacao_membros.sql`
 - `supabase/005_etapa2_equipe_producao.sql`
 - `supabase/006_etapa3_conhecimento_importacao.sql`
+- `supabase/007_modulos_conteudo.sql`
 - `docs/banco-de-dados.md`
 
-Os arquivos originalmente importados ficam no bucket privado `imports`, quando o storage está configurado.
+A migration `007_modulos_conteudo.sql` precisa ser executada antes de usar as novas abas. Ela cria os campos do calendário e a tabela `content_materials`, que guarda ganchos, roteiros, legendas e direção de arte vinculados ao conteúdo. Os arquivos originalmente importados ficam no bucket privado `imports`, quando o storage está configurado.
 
 ## Como usar
 

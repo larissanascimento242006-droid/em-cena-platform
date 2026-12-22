@@ -970,7 +970,7 @@ async function processarEImportar(){
 }
 
 // Processa automaticamente ao selecionar o arquivo
-document.getElementById('imp-arquivo').addEventListener('change', processarEImportar);
+document.getElementById('imp-arquivo').addEventListener('change', () => processarImportacaoEstruturada());
 
 const EXPORT_HEADERS = ['Título', 'Formato', 'Data de publicação', 'Prazo de entrega', 'Status', 'Responsável', 'Evento', 'Descrição', 'Observações'];
 function itensParaExportar(){

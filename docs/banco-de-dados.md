@@ -136,3 +136,20 @@ O script completo está em `supabase/schema.sql` para execução no SQL Editor d
 6. Em **Storage**, o bucket `imports` será criado pelo schema.sql; conferir se a política RLS de storage foi aplicada.
 
 **Até lá:** o frontend funciona em modo local (dados salvos no navegador do dispositivo, sem compartilhamento entre pessoas) — isso está documentado e não é apresentado como integração Supabase funcional.
+
+## 8. Módulos de conteúdo — migration 007
+
+O calendário continua centralizado em `content_items`, agora com `referencia_externa`, `formato_original`, `pilar`, `objetivo`, `abordagem`, `canal`, `cta`, `captacao`, `responsavel_producao`, `proxima_skill`, `status_original` e `prazo_revisao`.
+
+A tabela `content_materials` guarda os materiais vinculados:
+
+| Campo | Uso |
+|---|---|
+| `content_id` | Conteúdo do calendário; nulo somente para orientação geral de arte |
+| `tipo` | `gancho`, `roteiro`, `legenda` ou `direcao_arte` |
+| `alternativa` | Ex.: A1, A2, B1; preserva as alternativas de gancho |
+| `conteudo` | Texto do material |
+| `dados_json` | Registro original preservado para auditoria |
+| `import_id` | Importação de origem |
+
+`imports` também recebe `categoria`, `conteudo_id` e suporte a `pdf`. A RLS permite leitura e escrita por membros ativos e remoção somente por administrador. O script completo está em `supabase/007_modulos_conteudo.sql`.
