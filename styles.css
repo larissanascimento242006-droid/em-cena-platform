@@ -403,3 +403,13 @@ input,select,textarea{border-radius:14px;background:#fff}
   .script-meta{grid-template-columns:1fr}
   .bottom-nav .nav-btn{min-width:62px;font-size:10px}
 }
+
+.brand-logo{display:flex;flex-direction:column;align-items:flex-start;gap:7px}
+.brand-logo img{display:block;width:170px;max-width:100%;height:auto;flex-shrink:0}
+.brand-logo span{margin-top:0}
+.gate-title{margin:0 0 8px}
+.gate-logo{display:block;width:230px;max-width:100%;height:auto;margin:0 auto}
+@media(max-width:767px){
+  .brand-logo img{width:160px}
+  .gate-logo{width:210px}
+}
